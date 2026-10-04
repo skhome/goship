@@ -1,0 +1,39 @@
+package client
+
+import (
+	"context"
+	"io"
+	"log/slog"
+
+	"github.com/skhome/gossip/api/plugin/stdio"
+	"github.com/sourcegraph/jsonrpc2"
+)
+
+func (c *Client) ConnectStream(ctx context.Context, in io.ReadCloser, out io.WriteCloser) {
+	c.conn = c.newStreamConnection(ctx, stdio.NewStream(in, out))
+}
+
+func (c *Client) Connect(ctx context.Context, stream io.ReadWriteCloser) {
+	c.conn = c.newStreamConnection(ctx, stream)
+}
+
+func (c *Client) Close() error {
+	return c.conn.Close()
+}
+
+func (c *Client) newStreamConnection(ctx context.Context, stream io.ReadWriteCloser) *jsonrpc2.Conn {
+	h := c.newHandler()
+	l := &debugLogger{c.log}
+	bs := jsonrpc2.NewBufferedStream(stream, jsonrpc2.VSCodeObjectCodec{})
+	return jsonrpc2.NewConn(ctx, bs, h, jsonrpc2.LogMessages(l))
+}
+
+type debugLogger struct {
+	*slog.Logger
+}
+
+var _ jsonrpc2.Logger = (*debugLogger)(nil)
+
+func (l *debugLogger) Printf(format string, v ...any) {
+	l.Debug(format, v...)
+}

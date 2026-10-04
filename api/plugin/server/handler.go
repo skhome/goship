@@ -1,0 +1,61 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/skhome/gossip/api/plugin/protocol"
+	"github.com/sourcegraph/jsonrpc2"
+)
+
+type Handler interface {
+	Handle(ctx context.Context, method string, params *json.RawMessage) (result any, validMethod bool, validParams bool, err error)
+}
+
+func (s *Server) newHandler() jsonrpc2.Handler {
+	return jsonrpc2.HandlerWithError(s.handle)
+}
+
+func (s *Server) handle(ctx context.Context, connection *jsonrpc2.Conn, request *jsonrpc2.Request) (any, error) {
+	switch request.Method {
+	case protocol.MethodExit:
+		_, _, _, _ = s.handler.Handle(ctx, request.Method, request.Params)
+		err := connection.Close()
+		return nil, err
+	default:
+		result, isValidMethod, isValidParams, err := s.handler.Handle(ctx, request.Method, request.Params)
+		if !isValidMethod {
+			return nil, &jsonrpc2.Error{
+				Code:    jsonrpc2.CodeMethodNotFound,
+				Message: fmt.Sprintf("method %q not supported", request.Method),
+			}
+		}
+		if !isValidParams {
+			var message string
+			if err != nil {
+				message = err.Error()
+			}
+			return nil, &jsonrpc2.Error{
+				Code:    jsonrpc2.CodeInvalidParams,
+				Message: message,
+			}
+		}
+		if err != nil {
+			if re, ok := err.(protocol.ResponseError); ok {
+				data, _ := json.Marshal(re.Data)
+				dataRaw := json.RawMessage(data)
+				return nil, &jsonrpc2.Error{
+					Code:    int64(re.Code),
+					Message: re.Message,
+					Data:    &dataRaw,
+				}
+			}
+			return nil, &jsonrpc2.Error{
+				Code:    jsonrpc2.CodeInvalidRequest,
+				Message: err.Error(),
+			}
+		}
+		return result, nil
+	}
+}

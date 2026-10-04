@@ -1,5 +1,9 @@
 package protocol
 
+// ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+// ┃                       INITIALIZE                        ┃
+// ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
 // MethodInitialize is the method name for the initialize request.
 //
 // The initialize request is sent as the first request from the host to the plugin.
@@ -10,8 +14,7 @@ package protocol
 // Until the plugin has responded to the initialize request with an InitializeResult, the host must not send any
 // additional requests or notifications to the plugin. In addition the plugin is not allowed to send any requests
 // or notifications to the host until it has responded with an InitializeResult, with the exception that during
-// the initialization the plugin is allowed to send notification `console/showMessage`, `console/logMessage` and
-// `telemetry/event` to the host.
+// the initialization the plugin is allowed to send notification `console/logMessage` and `telemetry/event` to the host.
 //
 // The `initialize` request may only be sent once.
 const MethodInitialize string = "initialize"
@@ -21,7 +24,7 @@ type InitializeParams struct {
 	// Is should used by the plugin to detect if the parent process has exited and if so, exit itself.
 	ProcessID *int `json:"processId,omitempty"`
 	// HostInfo contains information about the client (host) that started the plugin.
-	HostInfo *ClientInfo `json:"hostInfo,omitempty"`
+	HostInfo *HostInfo `json:"hostInfo,omitempty"`
 	// WorkspacePath is the root of the workspace that gossip is executed in.
 	WorkspacePath string `json:"workspacePath,omitempty"`
 	// Config contains the configuration values for this plugin from the global configuration.
@@ -31,7 +34,7 @@ type InitializeParams struct {
 	Trace *TraceValue `json:"trace,omitempty"`
 }
 
-type ClientInfo struct {
+type HostInfo struct {
 	// Name is the name of the client (host) that started the plugin.
 	Name string `json:"name"`
 	// Version is the version of the client (host) that started the plugin.
@@ -39,10 +42,10 @@ type ClientInfo struct {
 }
 
 type InitializeResult struct {
-	// Capabilities contains the capabilities the plugin provides.
-	Capabilities PluginCapabilities `json:"capabilities"`
 	// PluginInfo contains information about the plugin.
 	PluginInfo *PluginInfo `json:"pluginInfo,omitempty"`
+	// Capabilities contains the capabilities the plugin provides.
+	Capabilities PluginCapabilities `json:"capabilities"`
 }
 
 type PluginCapabilities struct {
@@ -54,5 +57,30 @@ type PluginInfo struct {
 	// Name is the name of the plugin.
 	Name string `json:"name"`
 	// Version is the version of the plugin.
-	Version *string `json:"version"`
+	Version string `json:"version"`
 }
+
+// ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+// ┃                        SHUTDOWN                         ┃
+// ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+// MethodShutdown is the method name for the shutdown request.
+//
+// The `shutdown` request is sent from the host to the plugin.
+// It asks the plugin to shutdown, but not exit (otherwise the response might not be delivered).
+//
+// There is a separate `exit` notification that is sent after the shutdown request to actually exit the plugin process.
+// The host must not send any requests or notifications other than `exit` to plugins to which it has sent a `shutdown` request.
+// The host should also wait with sending the `exit` notification until it has received a response from the plugin to the `shutdown` request.
+//
+// If a plugin receives requests after a `shutdown` request those requests should error with `InvalidRequest`.
+const MethodShutdown string = "shutdown"
+
+// ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+// ┃                          EXIT                           ┃
+// ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+// MethodExit is the method name for the exit notification.
+//
+// The `exit` notification is sent from the host to the plugin in order to ask it to exit its process.
+const MethodExit string = "exit"

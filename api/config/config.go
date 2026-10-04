@@ -33,7 +33,7 @@ type Config struct {
 type Plugin struct {
 	// Name is the identifier of the plugin.
 	Name string `yaml:"name" json:"name"`
-	// Path is the program to run.
+	// Path is the program to run. When empty the plugin is treated as a builtin plugin.
 	Path string `yaml:"path,omitempty" json:"path,omitempty"`
 	// Config is the plugin-specific configuration.
 	Config any `yaml:"config,omitempty" json:"config,omitempty"`

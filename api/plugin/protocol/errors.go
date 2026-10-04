@@ -1,5 +1,7 @@
 package protocol
 
+import "errors"
+
 type ResponseError struct {
 	// Code indicates the error type that occurred.
 	Code int `json:"code"`
@@ -20,3 +22,5 @@ const (
 	ErrUnknownProtocolError ErrorCode = 1
 	ErrInitializeError      ErrorCode = -32002
 )
+
+var ErrNotInitialized = errors.New("plugin not initialized")
