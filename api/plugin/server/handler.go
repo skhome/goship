@@ -3,14 +3,16 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
-	"github.com/skhome/gossip/api/plugin/protocol"
 	"github.com/sourcegraph/jsonrpc2"
+
+	"github.com/skhome/gossip/api/plugin/protocol"
 )
 
 type Handler interface {
-	Handle(ctx context.Context, method string, params *json.RawMessage) (result any, validMethod bool, validParams bool, err error)
+	Handle(ctx context.Context, method string, params *json.RawMessage) (result any, validMethod, validParams bool, err error)
 }
 
 func (s *Server) newHandler() jsonrpc2.Handler {
@@ -42,8 +44,14 @@ func (s *Server) handle(ctx context.Context, connection *jsonrpc2.Conn, request 
 			}
 		}
 		if err != nil {
-			if re, ok := err.(protocol.ResponseError); ok {
-				data, _ := json.Marshal(re.Data)
+			if re, ok := errors.AsType[*protocol.ResponseError](err); ok {
+				data, me := json.Marshal(re.Data)
+				if me != nil {
+					return nil, &jsonrpc2.Error{
+						Code:    jsonrpc2.CodeInvalidRequest,
+						Message: fmt.Sprintf("failed to marshal error data: %v", me),
+					}
+				}
 				dataRaw := json.RawMessage(data)
 				return nil, &jsonrpc2.Error{
 					Code:    int64(re.Code),

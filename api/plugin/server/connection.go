@@ -20,7 +20,10 @@ func (s *Server) ServeStream(ctx context.Context, stream io.ReadWriteCloser) {
 	<-s.conn.DisconnectNotify()
 }
 
-func (s *Server) newStreamConnection(ctx context.Context, stream io.ReadWriteCloser) *jsonrpc2.Conn {
+func (s *Server) newStreamConnection(
+	ctx context.Context,
+	stream io.ReadWriteCloser,
+) *jsonrpc2.Conn {
 	h := s.newHandler()
 	bs := jsonrpc2.NewBufferedStream(stream, jsonrpc2.VSCodeObjectCodec{})
 	return jsonrpc2.NewConn(ctx, bs, h)

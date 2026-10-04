@@ -70,8 +70,9 @@ type PluginInfo struct {
 // It asks the plugin to shutdown, but not exit (otherwise the response might not be delivered).
 //
 // There is a separate `exit` notification that is sent after the shutdown request to actually exit the plugin process.
-// The host must not send any requests or notifications other than `exit` to plugins to which it has sent a `shutdown` request.
-// The host should also wait with sending the `exit` notification until it has received a response from the plugin to the `shutdown` request.
+// The host must not send any requests or notifications other than `exit` to plugins to which it has sent a `shutdown`
+// request. The host should also wait with sending the `exit` notification until it has received a response from the
+// plugin to the `shutdown` request.
 //
 // If a plugin receives requests after a `shutdown` request those requests should error with `InvalidRequest`.
 const MethodShutdown string = "shutdown"

@@ -11,14 +11,14 @@ type Command struct {
 	Command *cobra.Command
 }
 
-func NewBuildCommand(basename string) *Command {
+func NewBuildCommand(_ string) *Command {
 	build := &Command{}
 	command := &cobra.Command{
 		Use:     "build",
 		Short:   "Build the project",
 		Long:    description,
 		Example: examples,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, _ []string) error {
 			return build.Run()
 		},
 	}

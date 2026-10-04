@@ -8,7 +8,11 @@ import (
 	"github.com/skhome/gossip/internal/plugin/client"
 )
 
-func NewBuiltinPlugin(ctx context.Context, handler client.Handler, pluginHandler server.Handler) *Plugin {
+func NewBuiltinPlugin(
+	ctx context.Context,
+	handler client.Handler,
+	pluginHandler server.Handler,
+) *Plugin {
 	c := client.NewClient(handler)
 	s := server.NewServer(pluginHandler)
 

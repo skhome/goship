@@ -5,8 +5,9 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/skhome/gossip/api/plugin/stdio"
 	"github.com/sourcegraph/jsonrpc2"
+
+	"github.com/skhome/gossip/api/plugin/stdio"
 )
 
 func (c *Client) ConnectStream(ctx context.Context, in io.ReadCloser, out io.WriteCloser) {
@@ -24,7 +25,10 @@ func (c *Client) Close() error {
 	return c.conn.Close()
 }
 
-func (c *Client) newStreamConnection(ctx context.Context, stream io.ReadWriteCloser) *jsonrpc2.Conn {
+func (c *Client) newStreamConnection(
+	ctx context.Context,
+	stream io.ReadWriteCloser,
+) *jsonrpc2.Conn {
 	h := c.newHandler()
 	l := &debugLogger{c.log}
 	bs := jsonrpc2.NewBufferedStream(stream, jsonrpc2.VSCodeObjectCodec{})

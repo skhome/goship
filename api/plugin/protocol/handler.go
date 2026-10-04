@@ -33,7 +33,7 @@ type Handler struct {
 	lock        sync.Mutex
 }
 
-func (h *Handler) Handle(ctx context.Context, method string, jsonParams *json.RawMessage) (result any, validMethod bool, validParams bool, err error) {
+func (h *Handler) Handle(ctx context.Context, method string, jsonParams *json.RawMessage) (result any, validMethod, validParams bool, err error) {
 	if !h.IsInitialized() && method != MethodInitialize && method != MethodExit {
 		return nil, true, true, ErrNotInitialized
 	}
@@ -42,7 +42,6 @@ func (h *Handler) Handle(ctx context.Context, method string, jsonParams *json.Ra
 	}
 
 	switch method {
-
 	// --- Lifecycle ---
 
 	case MethodInitialize:

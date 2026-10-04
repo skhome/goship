@@ -23,7 +23,10 @@ func NewPluginHandler() *protocol.Handler {
 }
 
 // Initialize handles the `initialize` message for the plugin.
-func (p *Plugin) Initialize(ctx context.Context, params *protocol.InitializeParams) (*protocol.InitializeResult, error) {
+func (p *Plugin) Initialize(
+	_ context.Context,
+	params *protocol.InitializeParams,
+) (*protocol.InitializeResult, error) {
 	p.workspacePath = params.WorkspacePath
 
 	return &protocol.InitializeResult{
@@ -34,10 +37,10 @@ func (p *Plugin) Initialize(ctx context.Context, params *protocol.InitializePara
 }
 
 // Shutdown handles the `shutdown` message for the plugin.
-func (p *Plugin) Shutdown(ctx context.Context) error {
+func (p *Plugin) Shutdown(_ context.Context) error {
 	return nil
 }
 
 // Exit handles the `exit` notification for the plugin.
-func (p *Plugin) Exit(ctx context.Context) {
+func (p *Plugin) Exit(_ context.Context) {
 }

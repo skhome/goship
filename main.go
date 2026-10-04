@@ -2,35 +2,25 @@ package main
 
 import (
 	"os"
-	"runtime"
 
-	apiversion "github.com/skhome/gossip/api/version"
-	"github.com/skhome/gossip/commands"
+	"github.com/skhome/gossip/internal/cmd"
 )
 
 var (
-	version      string
-	commit       string
-	treeState    string
-	platform     = runtime.GOOS
-	architecture = runtime.GOARCH
+	version   string
+	commit    string
+	treeState string
+	date      string
+	builtBy   string
 )
 
 func main() {
-	buildInfo := apiversion.GetVersionInfo(
-		apiversion.WithApplicationDetails("gossip", "release management tool"),
-		apiversion.WithPlatformArchitecture(platform, architecture),
-		func(info *apiversion.Info) {
-			if version != "" {
-				info.Version = version
-			}
-			if commit != "" {
-				info.GitCommit = commit
-			}
-			if treeState != "" {
-				info.GitTreeState = treeState
-			}
-		},
-	)
-	commands.Execute(buildInfo, os.Exit, os.Args)
+	version := cmd.VersionInfo{
+		Version:      version,
+		GitCommit:    commit,
+		GitTreeState: treeState,
+		Date:         date,
+		BuiltBy:      builtBy,
+	}
+	cmd.Execute(version, os.Exit, os.Args)
 }

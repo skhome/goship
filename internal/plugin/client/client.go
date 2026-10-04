@@ -40,7 +40,7 @@ func NewClient(handler Handler, opts ...ClientOption) *Client {
 // waits for the response. If the response is successful, its result is stored
 // in result (a pointer to a value that can be JSON-unmarshaled into);
 // otherwise, a non-nil error is returned.
-func (c *Client) Call(ctx context.Context, method string, params any, result any) error {
+func (c *Client) Call(ctx context.Context, method string, params, result any) error {
 	if c.conn == nil {
 		return ErrNotConnected
 	}

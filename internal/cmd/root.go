@@ -1,8 +1,9 @@
-package commands
+package cmd
 
 import (
-	"github.com/skhome/gossip/commands/build"
 	"github.com/spf13/cobra"
+
+	"github.com/skhome/gossip/internal/cmd/build"
 )
 
 type RootCommand struct {

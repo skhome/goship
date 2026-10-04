@@ -2,6 +2,8 @@ module github.com/skhome/gossip
 
 go 1.27.0
 
+tool github.com/editorconfig-checker/editorconfig-checker/v4/cmd/editorconfig-checker
+
 require (
 	charm.land/fang/v2 v2.0.1
 	github.com/sourcegraph/jsonrpc2 v0.2.3
@@ -20,6 +22,10 @@ require (
 	github.com/charmbracelet/x/windows v0.2.2 // indirect
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
+	github.com/editorconfig-checker/editorconfig-checker/v4 v4.0.2 // indirect
+	github.com/editorconfig/editorconfig-core-go/v2 v2.6.4 // indirect
+	github.com/gabriel-vasile/mimetype v1.4.15 // indirect
+	github.com/gkampitakis/ciinfo v0.3.4 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-runewidth v0.0.30 // indirect
@@ -31,8 +37,11 @@ require (
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
+	github.com/wlynxg/chardet v1.0.5 // indirect
 	github.com/xo/terminfo v1.2.0 // indirect
+	golang.org/x/mod v0.41.0 // indirect
 	golang.org/x/sync v0.23.0 // indirect
 	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
+	gopkg.in/ini.v1 v1.67.0 // indirect
 )

@@ -1,4 +1,4 @@
-package commands
+package cmd
 
 import (
 	"context"
@@ -6,18 +6,17 @@ import (
 	"path/filepath"
 
 	"charm.land/fang/v2"
-	"github.com/skhome/gossip/api/version"
 )
 
-func Execute(buildInfo *version.Info, exit func(int), args []string) {
+func Execute(version VersionInfo, exit func(int), args []string) {
 	basename := filepath.Base(args[0])
 	root := NewRootCommand(basename)
 
 	if err := fang.Execute(
 		context.Background(),
 		root.Command,
-		fang.WithVersion(buildInfo.Version),
-		fang.WithCommit(buildInfo.GitCommit),
+		fang.WithVersion(version.Version),
+		fang.WithCommit(version.GitCommit),
 		fang.WithNotifySignal(os.Interrupt, os.Kill),
 		fang.WithColorSchemeFunc(fang.AnsiColorScheme),
 	); err != nil {

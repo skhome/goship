@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-// Stream represents a bidirectional stream that implements io.ReadWriteCloser.
+// Stream represents a bidirectional stream that implements [io.ReadWriteCloser].
 // It can be used to communicate via standard input and output.
 type Stream struct {
 	in  io.ReadCloser

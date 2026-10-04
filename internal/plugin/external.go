@@ -8,7 +8,7 @@ import (
 )
 
 // NewExternalPlugin starts a plugin program at path and returns a plugin client.
-// The context governs the lifetime of the process: cancelling it kills the plugin.
+// The context governs the lifetime of the process: canceling it kills the plugin.
 func NewExternalPlugin(ctx context.Context, handler client.Handler, path string, args []string) (*Plugin, error) {
 	// setup external plugin
 	cmd := exec.CommandContext(ctx, path, args...)
@@ -21,7 +21,7 @@ func NewExternalPlugin(ctx context.Context, handler client.Handler, path string,
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		stdout.Close()
+		_ = stdout.Close()
 		return nil, err
 	}
 

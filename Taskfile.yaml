@@ -1,0 +1,38 @@
+version: "3"
+
+env:
+  GO111MODULE: on
+
+vars:
+  DIST_DIR: dist
+  BIN_NAME: gossip
+
+tasks:
+  clean:
+    desc: clean build artifacts from local workspace
+    cmd: rm -rf "{{.DIST_DIR}}"
+
+  build:
+    desc: build single binary for the current platform
+    vars:
+      VERSION:
+        sh: git describe --abbrev=0 --tags --always
+      COMMIT:
+        sh: git rev-parse --short HEAD
+      DATE:
+        sh: git show --no-patch --format="%ct" HEAD
+      LDFLAGS: "-X main.version={{.VERSION}} -X main.commit={{.COMMIT}} -X main.date={{.DATE}}"
+    sources:
+      - "**/*.go"
+      - go.mod
+      - go.sum
+      - exclude: "**/*_test.go"
+    generates:
+      - "{{.DIST_DIR}}/{{.BIN_NAME}}"
+    cmds:
+      - go build -ldflags "{{.LDFLAGS}}" -o "{{.DIST_DIR}}/{{.BIN_NAME}}"
+
+  lint:
+    desc: run all linters
+    cmds:
+      - golangci-lint run --timeout 5m
