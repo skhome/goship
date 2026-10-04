@@ -2,23 +2,24 @@ package plugin
 
 import (
 	"context"
+	"errors"
 
 	"github.com/skhome/gossip/api/plugin/protocol"
-	proto "github.com/skhome/gossip/api/plugin/protocol"
 	"github.com/skhome/gossip/internal/plugin/client"
 )
 
 type Plugin struct {
-	client *client.Client
+	client  *client.Client
+	onClose func() error
 }
 
 func (p *Plugin) Close() error {
-	return p.client.Close()
+	return errors.Join(p.onClose(), p.client.Close())
 }
 
 func (p *Plugin) Initialize(ctx context.Context, params *protocol.InitializeParams) (*protocol.InitializeResult, error) {
-	var result proto.InitializeResult
-	if err := p.client.Call(ctx, proto.MethodInitialize, params, &result); err != nil {
+	var result protocol.InitializeResult
+	if err := p.client.Call(ctx, protocol.MethodInitialize, params, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil

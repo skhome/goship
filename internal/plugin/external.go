@@ -35,5 +35,8 @@ func NewExternalPlugin(ctx context.Context, handler client.Handler, path string,
 
 	return &Plugin{
 		client: c,
+		onClose: func() error {
+			return cmd.Process.Kill()
+		},
 	}, nil
 }

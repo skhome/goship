@@ -18,6 +18,9 @@ func (c *Client) Connect(ctx context.Context, stream io.ReadWriteCloser) {
 }
 
 func (c *Client) Close() error {
+	if c.conn == nil {
+		return ErrNotConnected
+	}
 	return c.conn.Close()
 }
 

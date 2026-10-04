@@ -2,10 +2,13 @@ package client
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/sourcegraph/jsonrpc2"
 )
+
+var ErrNotConnected = errors.New("client is not connected to a plugin")
 
 // ClientOption defines a function type for configuring a Client.
 type ClientOption func(client *Client)
@@ -33,6 +36,13 @@ func NewClient(handler Handler, opts ...ClientOption) *Client {
 	return client
 }
 
-func (c *Client) Call(ctx context.Context, initialize string, params any, result any) error {
-	return c.conn.Call(ctx, initialize, params, result)
+// Call initiates a JSON-RPC call using the specified method and params, and
+// waits for the response. If the response is successful, its result is stored
+// in result (a pointer to a value that can be JSON-unmarshaled into);
+// otherwise, a non-nil error is returned.
+func (c *Client) Call(ctx context.Context, method string, params any, result any) error {
+	if c.conn == nil {
+		return ErrNotConnected
+	}
+	return c.conn.Call(ctx, method, params, result)
 }

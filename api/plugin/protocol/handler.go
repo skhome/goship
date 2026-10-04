@@ -34,8 +34,11 @@ type Handler struct {
 }
 
 func (h *Handler) Handle(ctx context.Context, method string, jsonParams *json.RawMessage) (result any, validMethod bool, validParams bool, err error) {
-	if !h.IsInitialized() && method != MethodInitialize {
+	if !h.IsInitialized() && method != MethodInitialize && method != MethodExit {
 		return nil, true, true, ErrNotInitialized
+	}
+	if h.IsShutdown() && method != MethodExit {
+		return nil, true, true, ErrShutdownInProgress
 	}
 
 	switch method {
@@ -43,27 +46,30 @@ func (h *Handler) Handle(ctx context.Context, method string, jsonParams *json.Ra
 	// --- Lifecycle ---
 
 	case MethodInitialize:
-		if h.Initialize != nil {
-			validMethod = true
-			var params InitializeParams
-			if err = json.Unmarshal(*jsonParams, &params); err == nil {
-				validParams = true
+		validMethod = true
+		var params InitializeParams
+		if err = json.Unmarshal(*jsonParams, &params); err == nil {
+			validParams = true
+			if h.Initialize == nil {
+				h.SetInitialized(true)
+			} else {
 				if result, err = h.Initialize(ctx, &params); err == nil {
 					h.SetInitialized(true)
 				}
 			}
 		}
 	case MethodShutdown:
+		validMethod = true
+		validParams = true
 		h.SetInitialized(false)
+		h.SetShutdown(true)
 		if h.Shutdown != nil {
-			validMethod = true
-			validParams = true
 			err = h.Shutdown(ctx)
 		}
 	case MethodExit:
+		validMethod = true
+		validParams = true
 		if h.Exit != nil {
-			validMethod = true
-			validParams = true
 			h.Exit(ctx)
 		}
 	}
@@ -73,13 +79,27 @@ func (h *Handler) Handle(ctx context.Context, method string, jsonParams *json.Ra
 
 func (h *Handler) IsInitialized() bool {
 	h.lock.Lock()
+	initialized := h.initialized
 	defer h.lock.Unlock()
-	return h.initialized
+	return initialized
+}
+
+func (h *Handler) IsShutdown() bool {
+	h.lock.Lock()
+	shutdown := h.shutdown
+	defer h.lock.Unlock()
+	return shutdown
 }
 
 func (h *Handler) SetInitialized(initialized bool) {
 	h.lock.Lock()
 	h.initialized = initialized
+	h.lock.Unlock()
+}
+
+func (h *Handler) SetShutdown(shutdown bool) {
+	h.lock.Lock()
+	h.shutdown = shutdown
 	h.lock.Unlock()
 }
 

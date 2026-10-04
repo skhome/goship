@@ -16,5 +16,10 @@ func NewBuiltinPlugin(ctx context.Context, handler client.Handler, pluginHandler
 	c.Connect(ctx, cc)
 	s.Connect(ctx, sc)
 
-	return &Plugin{client: c}
+	return &Plugin{
+		client: c,
+		onClose: func() error {
+			return s.Close()
+		},
+	}
 }

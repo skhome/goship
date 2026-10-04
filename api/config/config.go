@@ -1,16 +1,5 @@
 // Package config defines the on-disk configuration that drives gossip's
 // plugin pipeline.
-//
-// A config file is a YAML document like:
-//
-//	version: 1
-//	plugins:
-//	  - name: go
-//	  - name: gitlab
-//	    path: ./gossip/plugins/gitlab
-//
-// Each entry in plugins names an external plugin program. path is
-// optional: when absent, the plugin is located by name on $PATH.
 package config
 
 import (

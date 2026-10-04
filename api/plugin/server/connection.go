@@ -16,7 +16,8 @@ func (s *Server) Close() error {
 }
 
 func (s *Server) ServeStream(ctx context.Context, stream io.ReadWriteCloser) {
-	<-s.newStreamConnection(ctx, stream).DisconnectNotify()
+	s.conn = s.newStreamConnection(ctx, stream)
+	<-s.conn.DisconnectNotify()
 }
 
 func (s *Server) newStreamConnection(ctx context.Context, stream io.ReadWriteCloser) *jsonrpc2.Conn {
