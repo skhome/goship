@@ -4,7 +4,7 @@ import (
 	"context"
 	"os/exec"
 
-	"github.com/skhome/gossip/internal/plugin/client"
+	"github.com/skhome/goship/internal/plugin/client"
 )
 
 // NewExternalPlugin starts a plugin program at path and returns a plugin client.

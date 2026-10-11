@@ -3,7 +3,7 @@ package golang
 import (
 	"context"
 
-	"github.com/skhome/gossip/api/plugin/protocol"
+	"github.com/skhome/goship/api/plugin/protocol"
 )
 
 type Plugin struct {

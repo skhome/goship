@@ -8,7 +8,7 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
-	"github.com/skhome/gossip/api/plugin/protocol"
+	"github.com/skhome/goship/api/plugin/protocol"
 )
 
 type Handler interface {

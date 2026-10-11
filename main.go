@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/skhome/gossip/internal/cmd"
+	"github.com/skhome/goship/internal/cmd"
 )
 
 var (

@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/skhome/gossip/api/plugin/stdio"
+	"github.com/skhome/goship/api/plugin/stdio"
 )
 
 func (s *Server) ServeStdio(ctx context.Context) {

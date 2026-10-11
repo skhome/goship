@@ -5,7 +5,7 @@ env:
 
 vars:
   DIST_DIR: dist
-  BIN_NAME: gossip
+  BIN_NAME: goship
 
 tasks:
   clean:
@@ -36,3 +36,18 @@ tasks:
     desc: run all linters
     cmds:
       - golangci-lint run --timeout 5m
+
+  test:
+    desc: run all tests
+    cmds:
+      - go tool gotestsum --format pkgname --format-hide-empty-pkg ./...
+
+  coverage:
+    desc: run all tests with coverage
+    cmds:
+      - go tool gotestsum --format pkgname --format-hide-empty-pkg -- -coverprofile=dist/coverage.out -coverpkg=github.com/skhome/goship/... ./...
+
+  coverage:html:
+    desc: generate coverage html report
+    cmds:
+      - go tool cover -html=dist/coverage.out

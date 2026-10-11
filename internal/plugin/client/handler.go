@@ -9,7 +9,7 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
-	"github.com/skhome/gossip/api/plugin/protocol"
+	"github.com/skhome/goship/api/plugin/protocol"
 )
 
 // Handler defines the interface for handling JSON-RPC requests from the plugin in the client.

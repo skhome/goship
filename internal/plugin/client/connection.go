@@ -7,7 +7,7 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
-	"github.com/skhome/gossip/api/plugin/stdio"
+	"github.com/skhome/goship/api/plugin/stdio"
 )
 
 func (c *Client) ConnectStream(ctx context.Context, in io.ReadCloser, out io.WriteCloser) {

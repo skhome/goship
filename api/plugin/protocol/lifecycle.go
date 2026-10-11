@@ -25,7 +25,7 @@ type InitializeParams struct {
 	ProcessID *int `json:"processId,omitempty"`
 	// HostInfo contains information about the client (host) that started the plugin.
 	HostInfo *HostInfo `json:"hostInfo,omitempty"`
-	// WorkspacePath is the root of the workspace that gossip is executed in.
+	// WorkspacePath is the root of the workspace that goship is executed in.
 	WorkspacePath string `json:"workspacePath,omitempty"`
 	// Config contains the configuration values for this plugin from the global configuration.
 	Config any `json:"config,omitempty"`
