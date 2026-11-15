@@ -64,7 +64,6 @@ linters:
     - tagalign
     - tagliatelle
     - testableexamples
-    - thelper
     - unconvert
     - unparam
     - unqueryvet

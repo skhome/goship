@@ -4,21 +4,28 @@ import (
 	"context"
 
 	"github.com/skhome/goship/api/plugin/protocol"
+	"github.com/skhome/goship/internal/plugin"
 )
 
 type Plugin struct {
 	workspacePath string
 }
 
+func init() {
+	if err := plugin.Register("go", NewPluginHandler()); err != nil {
+		panic(err)
+	}
+}
+
 // NewPluginHandler creates a new protocol.Handler for the Go plugin.
 func NewPluginHandler() *protocol.Handler {
-	plugin := &Plugin{}
+	p := &Plugin{}
 
 	return &protocol.Handler{
 		// lifecycle messages
-		Initialize: plugin.Initialize,
-		Shutdown:   plugin.Shutdown,
-		Exit:       plugin.Exit,
+		Initialize: p.Initialize,
+		Shutdown:   p.Shutdown,
+		Exit:       p.Exit,
 	}
 }
 

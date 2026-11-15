@@ -8,10 +8,10 @@ func (e UnsupportedVersionError) Error() string {
 	return fmt.Sprintf("Unsupported config version '%d', expected '%d'", e, supportedVersion)
 }
 
-type MissingConfigurationFile string
+type MissingConfigurationFileError string
 
-func (e MissingConfigurationFile) Error() string {
-	return fmt.Sprintf("Could not find configuration file %s", string(e))
+func (e MissingConfigurationFileError) Error() string {
+	return "Could not find configuration file " + string(e)
 }
 
 type UnsupportedFileTypeError string

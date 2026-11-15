@@ -5,8 +5,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/skhome/goship/internal/cli"
 	"github.com/spf13/afero"
+
+	"github.com/skhome/goship/internal/cli"
 )
 
 const (
@@ -35,21 +36,32 @@ type parserFunc func(data []byte, filename string) (*Config, error)
 
 // Config is the decoded contents of a goship config file.
 type Config struct {
-	Version int      `json:"version" yaml:"version"`
-	Plugins []Plugin `json:"plugins" yaml:"plugins"`
+	Version int            `toml:"version" yaml:"version"`
+	DistDir string         `toml:"dist"    yaml:"dist"`
+	Plugins []PluginConfig `toml:"plugins" yaml:"plugins"`
 }
 
-// Plugin contains the configuration for a single plugin.
-type Plugin struct {
+// PluginConfig contains the configuration for a single plugin.
+type PluginConfig struct {
 	// Name is the identifier of the plugin.
-	Name string `json:"name" yaml:"name"`
-	// Path is the program to run. When empty the plugin is treated as a builtin plugin.
-	Path string `json:"path,omitempty" yaml:"path,omitempty"`
+	Name string `toml:"name" yaml:"name"`
+	// External is an optional configuration for external plugins.
+	External *ExternalPluginConfig `toml:"external,omitempty" yaml:"external,omitempty"`
 	// Extra collects the plugin-specific configuration properties.
-	Extra map[string]any `json:"-" yaml:"-"`
+	Extra map[string]any `toml:"-" yaml:"-"`
 }
 
-// Load reads and parses the config file at path.
+// ExternalPluginConfig defines how to locate and start external plugins.
+type ExternalPluginConfig struct {
+	// Command is the path to the external executable.
+	Command string `toml:"command" yaml:"command"`
+	// Env contain additional environment properties for the plugin.
+	Env map[string]string `toml:"env,omitempty" yaml:"env,omitempty"`
+	// Args contain command line arguments to pass to the command.
+	Args []string `toml:"args,omitempty" yaml:"args,omitempty"`
+}
+
+// LoadConfiguration reads and parses the config file at path.
 func LoadConfiguration(fs afero.Fs, settings *cli.EnvSettings) (*Config, error) {
 	fpath, err := resolveConfigFilePath(fs, settings.ConfigFile)
 	if err != nil {
@@ -82,14 +94,14 @@ func resolveConfigFilePath(fs afero.Fs, path string) (string, error) {
 				return fpath, nil
 			}
 		}
-		return path, MissingConfigurationFile(path)
+		return path, MissingConfigurationFileError(path)
 	}
 	fpath, err := filepath.Abs(path)
 	if err != nil {
 		return "", fmt.Errorf("failed to determine absolute path for %s: %w", path, err)
 	}
 	if _, err := fs.Stat(fpath); err != nil {
-		return "", MissingConfigurationFile(path)
+		return "", MissingConfigurationFileError(path)
 	}
 	return fpath, nil
 }

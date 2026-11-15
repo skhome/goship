@@ -4,11 +4,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/skhome/goship/internal/cli"
-	"github.com/skhome/goship/internal/config"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/skhome/goship/internal/cli"
+	"github.com/skhome/goship/internal/config"
 )
 
 func TestLoadConfiguration(t *testing.T) {
@@ -108,7 +109,7 @@ func TestLoadConfiguration(t *testing.T) {
 			settings: &cli.EnvSettings{},
 			files:    nil,
 			checkError: func(t *testing.T, err error) {
-				var missingErr config.MissingConfigurationFile
+				var missingErr config.MissingConfigurationFileError
 				require.ErrorAs(t, err, &missingErr)
 			},
 		},
@@ -117,7 +118,7 @@ func TestLoadConfiguration(t *testing.T) {
 			settings: &cli.EnvSettings{ConfigFile: "does-not-exist.yaml"},
 			files:    nil,
 			checkError: func(t *testing.T, err error) {
-				var missingErr config.MissingConfigurationFile
+				var missingErr config.MissingConfigurationFileError
 				require.ErrorAs(t, err, &missingErr)
 			},
 		},
@@ -153,9 +154,9 @@ func TestLoadConfiguration(t *testing.T) {
 			fs := afero.NewMemMapFs()
 			for name, content := range tt.files {
 				t.Logf("prepare file %s", name)
-				filepath, err := filepath.Abs(name)
+				path, err := filepath.Abs(name)
 				require.NoError(t, err)
-				file, err := fs.Create(filepath)
+				file, err := fs.Create(path)
 				require.NoError(t, err)
 				_, err = file.WriteString(content)
 				require.NoError(t, err)

@@ -7,7 +7,7 @@ import (
 )
 
 // UnmarshalYAML implements [yaml.Unmarshaler].
-func (p *Plugin) UnmarshalYAML(node *yaml.Node) error {
+func (p *PluginConfig) UnmarshalYAML(node *yaml.Node) error {
 	// first pass: capture all properties into a map
 	var raw map[string]any
 	if err := node.Decode(&raw); err != nil {
@@ -16,19 +16,12 @@ func (p *Plugin) UnmarshalYAML(node *yaml.Node) error {
 
 	// second pass: decode known fields into struct
 	// We use a type alias to avoid endless decode loop
-	type plain Plugin
+	type plain PluginConfig
 	if err := node.Decode((*plain)(p)); err != nil {
 		return err
 	}
 
-	// collect extra properties
-	p.Extra = make(map[string]any)
-	known := map[string]bool{"name": true, "path": true}
-	for k, v := range raw {
-		if !known[k] {
-			p.Extra[k] = v
-		}
-	}
+	p.collectExtra(raw)
 
 	return nil
 }

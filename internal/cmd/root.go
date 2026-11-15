@@ -24,7 +24,7 @@ func NewRootCommand(basename string) *RootCommand {
 		Long:              "release management tool for publishing software",
 		Args:              cobra.NoArgs,
 		ValidArgsFunction: cobra.NoFileCompletions,
-		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		PersistentPreRunE: func(_ *cobra.Command, _ []string) error {
 			cfg, err := config.LoadConfiguration(afero.NewOsFs(), rootCommand.Settings)
 			rootCommand.Config = cfg
 			return err

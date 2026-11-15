@@ -33,10 +33,7 @@ func NewExternalPlugin(ctx context.Context, handler client.Handler, path string,
 	c := client.NewClient(handler)
 	c.ConnectStream(ctx, stdout, stdin)
 
-	return &Plugin{
-		client: c,
-		onClose: func() error {
-			return cmd.Process.Kill()
-		},
-	}, nil
+	return New(c, func() error {
+		return cmd.Process.Kill()
+	}), nil
 }

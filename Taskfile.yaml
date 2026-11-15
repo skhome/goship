@@ -37,6 +37,11 @@ tasks:
     cmds:
       - golangci-lint run --timeout 5m
 
+  lint:fix:
+    desc: run linters and auto-fix what can be fixed
+    cmds:
+      - golangci-lint run --fix --timeout 5m
+
   test:
     desc: run all tests
     cmds:

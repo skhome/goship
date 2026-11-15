@@ -8,7 +8,7 @@ import (
 )
 
 // UnmarshalTOML implements [unstable.Unmarshaler].
-func (p *Plugin) UnmarshalTOML(data []byte) error {
+func (p *PluginConfig) UnmarshalTOML(data []byte) error {
 	// first pass: capture all properties into a map
 	var raw map[string]any
 	if err := toml.Unmarshal(data, &raw); err != nil {
@@ -17,19 +17,12 @@ func (p *Plugin) UnmarshalTOML(data []byte) error {
 
 	// second pass: decode known fields into struct
 	// We use a type alias to avoid endless decode loop
-	type plain Plugin
+	type plain PluginConfig
 	if err := toml.Unmarshal(data, (*plain)(p)); err != nil {
 		return err
 	}
 
-	// collect extra properties
-	p.Extra = make(map[string]any)
-	known := map[string]bool{"name": true, "path": true}
-	for k, v := range raw {
-		if !known[k] {
-			p.Extra[k] = v
-		}
-	}
+	p.collectExtra(raw)
 
 	return nil
 }

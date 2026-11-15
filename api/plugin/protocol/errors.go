@@ -1,5 +1,6 @@
 package protocol
 
+// ResponseError represents an error response from the plugin protocol.
 type ResponseError struct {
 	// Code indicates the error type that occurred.
 	Code ErrorCode `json:"code"`
@@ -21,8 +22,11 @@ func (e ResponseError) Error() string {
 type ErrorCode = int
 
 const (
-	ErrorCodeUnknownProtocol    ErrorCode = 1
-	ErrorCodeNotInitialized     ErrorCode = -32002
+	// ErrorCodeUnknownProtocol is a generic error code for protocol errors.
+	ErrorCodeUnknownProtocol ErrorCode = 1
+	// ErrorCodeNotInitialized is returned when a plugin receives a request before initialization.
+	ErrorCodeNotInitialized ErrorCode = -32002
+	// ErrorCodeShutdownInProgress is returned when a plugin receives a request after shutdown.
 	ErrorCodeShutdownInProgress ErrorCode = -32003
 )
 

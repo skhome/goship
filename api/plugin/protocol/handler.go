@@ -11,22 +11,22 @@ import (
 // ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 
 type (
-	// InitializeFunc handles `initialize` messages.
-	InitializeFunc func(ctx context.Context, params *InitializeParams) (*InitializeResult, error)
+	// InitializeFn handles `initialize` messages.
+	InitializeFn func(ctx context.Context, params *InitializeParams) (*InitializeResult, error)
 
-	// ShutdownFunc handles `shutdown` messages.
-	ShutdownFunc func(ctx context.Context) error
+	// ShutdownFn handles `shutdown` messages.
+	ShutdownFn func(ctx context.Context) error
 
-	// ExitFunc handles `exit` notifications.
-	ExitFunc func(ctx context.Context)
+	// ExitFn handles `exit` notifications.
+	ExitFn func(ctx context.Context)
 )
 
 // Handler encapsulates all message and notification handling implementations.
 type Handler struct {
 	// --- Lifecycle ---
-	Initialize InitializeFunc
-	Shutdown   ShutdownFunc
-	Exit       ExitFunc
+	Initialize InitializeFn
+	Shutdown   ShutdownFn
+	Exit       ExitFn
 
 	initialized bool
 	shutdown    bool
