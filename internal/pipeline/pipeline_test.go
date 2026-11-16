@@ -20,15 +20,17 @@ import (
 var ErrPluginInitializeFailed = errors.New("plugin initialize failed")
 
 type TestDoublePlugin struct {
-	Name           string
-	InitializeFn   func(ctx context.Context, params *protocol.InitializeParams) (*protocol.InitializeResult, error)
-	InitializeCtxs []context.Context //nolint:containedctx // deliberate: capture context to observe closure
-	ShutdownFn     func(ctx context.Context) error
-	ShutdownCtxs   []context.Context //nolint:containedctx // deliberate: capture context to observe closure
+	Name             string
+	InitializeFn     func(ctx context.Context, params *protocol.InitializeParams) (*protocol.InitializeResult, error)
+	InitializeCtxs   []context.Context //nolint:containedctx // deliberate: capture context to observe closure
+	InitializeParams []*protocol.InitializeParams
+	ShutdownFn       func(ctx context.Context) error
+	ShutdownCtxs     []context.Context //nolint:containedctx // deliberate: capture context to observe closure
 }
 
 func (p *TestDoublePlugin) Initialize(ctx context.Context, params *protocol.InitializeParams) (*protocol.InitializeResult, error) {
 	p.InitializeCtxs = append(p.InitializeCtxs, ctx)
+	p.InitializeParams = append(p.InitializeParams, params)
 	if p.InitializeFn != nil {
 		return p.InitializeFn(ctx, params)
 	}
@@ -56,6 +58,9 @@ func (p *TestDoublePlugin) Unregister() error {
 }
 
 func TestNewPipeline(t *testing.T) {
+	settings := &cli.EnvSettings{
+		WorkspaceDir: "/tmp/workspace",
+	}
 	tests := []struct {
 		name        string
 		plugins     []*TestDoublePlugin
@@ -151,6 +156,38 @@ func TestNewPipeline(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "initialize with workspace dir",
+			plugins: []*TestDoublePlugin{
+				{Name: "hostinfo"},
+			},
+			config: &config.Config{
+				Plugins: []config.PluginConfig{
+					{Name: "hostinfo"},
+				},
+			},
+			checkResult: func(t *testing.T, p *pipeline.Pipeline, plugins []*TestDoublePlugin) {
+				require.NotNil(t, p)
+				require.Len(t, plugins[0].InitializeParams, 1)
+				assert.Equal(t, settings.WorkspaceDir, plugins[0].InitializeParams[0].WorkspacePath)
+			},
+		},
+		{
+			name: "initialize with extra config",
+			plugins: []*TestDoublePlugin{
+				{Name: "ok"},
+			},
+			config: &config.Config{
+				Plugins: []config.PluginConfig{
+					{Name: "ok", Extra: map[string]any{"id": "goship"}},
+				},
+			},
+			checkResult: func(t *testing.T, p *pipeline.Pipeline, plugins []*TestDoublePlugin) {
+				require.NotNil(t, p)
+				require.Len(t, plugins[0].InitializeParams, 1)
+				assert.Equal(t, map[string]any{"id": "goship"}, plugins[0].InitializeParams[0].Config)
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -164,7 +201,7 @@ func TestNewPipeline(t *testing.T) {
 			}
 
 			// create new pipeline
-			p, err := pipeline.New(t.Context(), tt.config, cli.New(), []step.ProviderFunc{})
+			p, err := pipeline.New(t.Context(), tt.config, settings, []step.ProviderFunc{})
 
 			// register cleanup to close the pipeline and its plugin connections
 			// regardless if tests pass or fail, to avoid resource leaks
