@@ -47,6 +47,11 @@ tasks:
     cmds:
       - go tool gotestsum --format pkgname --format-hide-empty-pkg ./...
 
+  test:race:
+    desc: run all tests with the race detector
+    cmds:
+      - go tool gotestsum --format pkgname --format-hide-empty-pkg -- -race ./...
+
   coverage:
     desc: run all tests with coverage
     cmds:

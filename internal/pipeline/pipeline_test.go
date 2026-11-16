@@ -19,62 +19,88 @@ import (
 
 var ErrPluginInitializeFailed = errors.New("plugin initialize failed")
 
-func TestNewPipeline(t *testing.T) {
-	t.Parallel()
+type TestDoublePlugin struct {
+	Name           string
+	InitializeFn   func(ctx context.Context, params *protocol.InitializeParams) (*protocol.InitializeResult, error)
+	InitializeCtxs []context.Context //nolint:containedctx // deliberate: capture context to observe closure
+	ShutdownFn     func(ctx context.Context) error
+	ShutdownCtxs   []context.Context //nolint:containedctx // deliberate: capture context to observe closure
+}
 
+func (p *TestDoublePlugin) Initialize(ctx context.Context, params *protocol.InitializeParams) (*protocol.InitializeResult, error) {
+	p.InitializeCtxs = append(p.InitializeCtxs, ctx)
+	if p.InitializeFn != nil {
+		return p.InitializeFn(ctx, params)
+	}
+	return &protocol.InitializeResult{PluginInfo: &protocol.PluginInfo{Name: "plugin"}}, nil
+}
+
+func (p *TestDoublePlugin) Shutdown(ctx context.Context) error {
+	p.ShutdownCtxs = append(p.ShutdownCtxs, ctx)
+	if p.ShutdownFn != nil {
+		return p.ShutdownFn(ctx)
+	}
+	return nil
+}
+
+func (p *TestDoublePlugin) Register() error {
+	handler := &protocol.Handler{
+		Initialize: p.Initialize,
+		Shutdown:   p.Shutdown,
+	}
+	return plugin.Register(p.Name, handler)
+}
+
+func (p *TestDoublePlugin) Unregister() error {
+	return plugin.Unregister(p.Name)
+}
+
+func TestNewPipeline(t *testing.T) {
 	tests := []struct {
-		name            string
-		registerPlugins func(t *testing.T) func(t *testing.T)
-		pluginConfigs   []config.PluginConfig
-		checkError      func(t *testing.T, err error)
-		checkResult     func(t *testing.T, p *pipeline.Pipeline)
+		name        string
+		plugins     []*TestDoublePlugin
+		config      *config.Config
+		checkError  func(t *testing.T, err error)
+		checkResult func(t *testing.T, p *pipeline.Pipeline, plugins []*TestDoublePlugin)
 	}{
 		{
 			name: "no plugins",
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
+			config: &config.Config{},
+			checkResult: func(t *testing.T, p *pipeline.Pipeline, _ []*TestDoublePlugin) {
+				require.NotNil(t, p)
+			},
 		},
 		{
 			name: "single plugin success",
-			registerPlugins: func(t *testing.T) func(t *testing.T) {
-				require.NoError(t, plugin.Register("ok", &protocol.Handler{
-					Initialize: func(_ context.Context, _ *protocol.InitializeParams) (*protocol.InitializeResult, error) {
-						return &protocol.InitializeResult{
-							PluginInfo: &protocol.PluginInfo{Name: "ok"},
-						}, nil
-					},
-				}))
-				t.Cleanup(func() {
-					_ = plugin.Unregister("ok")
-				})
-				return nil
-			},
-			pluginConfigs: []config.PluginConfig{
+			plugins: []*TestDoublePlugin{
 				{Name: "ok"},
 			},
-			checkResult: func(t *testing.T, p *pipeline.Pipeline) {
+			config: &config.Config{
+				Plugins: []config.PluginConfig{
+					{Name: "ok"},
+				},
+			},
+			checkResult: func(t *testing.T, p *pipeline.Pipeline, _ []*TestDoublePlugin) {
 				require.NotNil(t, p)
-				t.Cleanup(func() {
-					require.NoError(t, p.Close())
-				})
 			},
 		},
 		{
-			name: "first plugin initialize fails",
-			registerPlugins: func(t *testing.T) func(t *testing.T) {
-				require.NoError(t, plugin.Register("failing", &protocol.Handler{
-					Initialize: func(_ context.Context, _ *protocol.InitializeParams) (*protocol.InitializeResult, error) {
+			name: "first plugin initialize fail",
+			plugins: []*TestDoublePlugin{
+				{
+					Name: "fail",
+					InitializeFn: func(_ context.Context, _ *protocol.InitializeParams) (*protocol.InitializeResult, error) {
 						return nil, ErrPluginInitializeFailed
 					},
-				}))
-				t.Cleanup(func() {
-					_ = plugin.Unregister("failing")
-				})
-				return nil
+				},
 			},
-			pluginConfigs: []config.PluginConfig{
-				{Name: "failing"},
+			config: &config.Config{
+				Plugins: []config.PluginConfig{
+					{Name: "fail"},
+				},
 			},
 			checkError: func(t *testing.T, err error) {
 				var rpcErr *jsonrpc2.Error
@@ -84,82 +110,83 @@ func TestNewPipeline(t *testing.T) {
 			},
 		},
 		{
-			name: "second plugin initialize fails",
-			registerPlugins: func(t *testing.T) func(t *testing.T) {
-				var firstCtx, secondCtx context.Context
-				var shutdownCalled bool
-				require.NoError(t, plugin.Register("conn-ok", &protocol.Handler{
-					Initialize: func(ctx context.Context, _ *protocol.InitializeParams) (*protocol.InitializeResult, error) {
-						firstCtx = ctx //nolint:fatcontext // deliberate: capture conn context to observe closure
-						return &protocol.InitializeResult{}, nil
-					},
-					Shutdown: func(context.Context) error {
-						shutdownCalled = true
-						return nil
-					},
-				}))
-				require.NoError(t, plugin.Register("conn-failing", &protocol.Handler{
-					Initialize: func(ctx context.Context, _ *protocol.InitializeParams) (*protocol.InitializeResult, error) {
-						secondCtx = ctx //nolint:fatcontext // deliberate: capture conn context to observe closure
+			name: "second plugin initialize fail",
+			plugins: []*TestDoublePlugin{
+				{
+					Name: "ok",
+				},
+				{
+					Name: "fail",
+					InitializeFn: func(_ context.Context, _ *protocol.InitializeParams) (*protocol.InitializeResult, error) {
 						return nil, ErrPluginInitializeFailed
 					},
-				}))
-				t.Cleanup(func() {
-					_ = plugin.Unregister("conn-ok")
-					_ = plugin.Unregister("conn-failing")
-				})
-				return func(t *testing.T) {
-					require.True(t, shutdownCalled, "shutdown was not sent to the initialized plugin")
-					verify := func(name string, ctx context.Context) {
-						t.Helper()
-						require.NotNilf(t, ctx, "plugin %q was not initialized", name)
-						select {
-						case <-ctx.Done():
-						default:
-							t.Errorf("plugin %q connection is not closed", name)
-						}
-					}
-					verify("conn-ok", firstCtx)
-					verify("conn-failing", secondCtx)
+				},
+			},
+			config: &config.Config{
+				Plugins: []config.PluginConfig{
+					{Name: "ok"},
+					{Name: "fail"},
+				},
+			},
+			checkError: func(t *testing.T, err error) {
+				var rpcErr *jsonrpc2.Error
+				require.ErrorAs(t, err, &rpcErr)
+				assert.Equal(t, int64(jsonrpc2.CodeInvalidRequest), rpcErr.Code)
+				assert.Equal(t, ErrPluginInitializeFailed.Error(), rpcErr.Message)
+			},
+			checkResult: func(t *testing.T, p *pipeline.Pipeline, plugins []*TestDoublePlugin) {
+				require.Nil(t, p, "pipeline should not be created due to plugin initialization failure")
+				// verify initialize calls
+				assert.Len(t, plugins[0].InitializeCtxs, 1, "first plugin should have been initialized")
+				assert.Len(t, plugins[1].InitializeCtxs, 1, "second plugin should have been initialized")
+				// verify shutdown calls
+				require.Len(t, plugins[0].ShutdownCtxs, 1, "first plugin should have been shutdown")
+				assert.Len(t, plugins[1].ShutdownCtxs, 0, "second plugin should not have been shutdown")
+				// verify that the first plugin's context is canceled
+				select {
+				case <-plugins[0].ShutdownCtxs[0].Done():
+					// context is canceled as expected
+				default:
+					t.Errorf("plugin %q context should be canceled", plugins[0].Name)
 				}
-			},
-			pluginConfigs: []config.PluginConfig{
-				{Name: "conn-ok"},
-				{Name: "conn-failing"},
-			},
-			checkError: func(t *testing.T, err error) {
-				var rpcErr *jsonrpc2.Error
-				require.ErrorAs(t, err, &rpcErr)
-				assert.Equal(t, int64(jsonrpc2.CodeInvalidRequest), rpcErr.Code)
-				assert.Equal(t, ErrPluginInitializeFailed.Error(), rpcErr.Message)
 			},
 		},
 	}
 
 	for _, tt := range tests {
-		tc := tt
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			var checkInteractions func(t *testing.T)
-			if tc.registerPlugins != nil {
-				checkInteractions = tc.registerPlugins(t)
+		t.Run(tt.name, func(t *testing.T) {
+			// register plugins
+			for _, p := range tt.plugins {
+				require.NoError(t, p.Register())
+				t.Cleanup(func() {
+					require.NoError(t, p.Unregister())
+				})
 			}
 
-			p, err := pipeline.New(t.Context(), &config.Config{
-				Plugins: tc.pluginConfigs,
-			}, cli.New(), []step.ProviderFunc{})
+			// create new pipeline
+			p, err := pipeline.New(t.Context(), tt.config, cli.New(), []step.ProviderFunc{})
 
-			if tc.checkError != nil {
-				tc.checkError(t, err)
+			// register cleanup to close the pipeline and its plugin connections
+			// regardless if tests pass or fail, to avoid resource leaks
+			t.Cleanup(func() {
+				if p == nil {
+					return
+				}
+				closerErr := p.Close()
+				if closerErr != nil && errors.Is(closerErr, jsonrpc2.ErrClosed) {
+					return
+				}
+				require.NoError(t, closerErr)
+			})
+
+			if tt.checkError != nil {
+				tt.checkError(t, err)
 			} else {
 				require.NoError(t, err)
 			}
-			if tc.checkResult != nil {
-				tc.checkResult(t, p)
-			}
-			if checkInteractions != nil {
-				checkInteractions(t)
+
+			if tt.checkResult != nil {
+				tt.checkResult(t, p, tt.plugins)
 			}
 		})
 	}
