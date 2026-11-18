@@ -12,46 +12,51 @@ import (
 )
 
 type Pipeline struct {
-	plugins []*plugin.Plugin
-	steps   []step.Step
+	plugins  []plugin.Interface
+	steps    []step.Step
+	settings *cli.EnvSettings
 }
 
 // New creates a new pipeline with the given plugin configurations.
 func New(ctx context.Context, conf *config.Config, settings *cli.EnvSettings, stepProviders []step.ProviderFunc) (*Pipeline, error) {
 	pipeline := new(Pipeline)
+	pipeline.settings = settings
 
+	// create and connect plugins
 	for _, pc := range conf.Plugins {
 		var p *plugin.Plugin
-
-		// try to connect plugin according to configuration
 		if pc.External != nil {
 			var err error
-			p, err = plugin.NewExternalPlugin(ctx, nil, pc.External.Command, pc.External.Args)
+			p, err = plugin.NewExternalPlugin(ctx, pc.Extra, nil, pc.External.Command, pc.External.Args)
 			if err != nil {
-				return nil, errors.Join(err, pipeline.unwind(ctx))
+				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
 		} else {
 			handler, err := plugin.GetBuiltinPluginHandler(pc.Name)
 			if err != nil {
-				return nil, errors.Join(err, pipeline.unwind(ctx))
+				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
-			p = plugin.NewBuiltinPlugin(ctx, nil, handler)
+			p = plugin.NewBuiltinPlugin(ctx, pc.Extra, nil, handler)
 		}
-
-		// initialize plugin
-		if err := p.Initialize(ctx, settings.WorkspaceDir, pc.Extra); err != nil {
-			return nil, errors.Join(err, p.Close(), pipeline.unwind(ctx))
-		}
-
 		pipeline.plugins = append(pipeline.plugins, p)
 	}
 
-	// create and initialize the pipeline steps
+	// create pipeline steps
 	for _, provider := range stepProviders {
 		pipeline.steps = append(pipeline.steps, provider(conf, settings, pipeline.plugins))
 	}
 
 	return pipeline, nil
+}
+
+// Initialize sends the `initialize` request to all plugins in the pipeline.
+func (p *Pipeline) Initialize(ctx context.Context) error {
+	for _, pl := range p.plugins {
+		if err := pl.Initialize(ctx, p.settings.WorkspaceDir); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Run executes the pipeline steps in order.
@@ -65,27 +70,15 @@ func (p *Pipeline) Run(ctx context.Context) error {
 	return nil
 }
 
-// Close terminates all plugins in the pipeline and returns any errors encountered during the process.
-func (p *Pipeline) Close() error {
+// Shutdown terminates the pipeline and all plugins and returns any errors encountered during the process.
+func (p *Pipeline) Shutdown(ctx context.Context) error {
 	var errs []error
 	for _, pl := range p.plugins {
+		pl.Shutdown(ctx)
+		pl.Exit(ctx)
 		if err := pl.Close(); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
-}
-
-// Shutdown asks all plugins to shut down so that they can clean up their resources.
-func (p *Pipeline) Shutdown(ctx context.Context) {
-	for _, pl := range p.plugins {
-		pl.Shutdown(ctx)
-	}
-}
-
-// unwind shuts down all plugins and closes their connections,
-// returning any errors encountered during the process.
-func (p *Pipeline) unwind(ctx context.Context) error {
-	p.Shutdown(ctx)
-	return p.Close()
 }

@@ -6,76 +6,63 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/sourcegraph/jsonrpc2"
-
 	"github.com/skhome/goship/api/plugin/protocol"
 	"github.com/skhome/goship/internal/plugin/client"
 )
 
+var ErrPluginAlreadyClosed = errors.New("plugin already closed")
+
+type Interface interface {
+	// Initialize sends the `initialize` request to the plugin.
+	Initialize(ctx context.Context, workspacePath string) error
+	// Shutdown asks the plugin to shut down by calling its `shutdown` method.
+	Shutdown(ctx context.Context)
+	// Exit asks the plugin to exit its process by sending the `exit` notification.
+	Exit(ctx context.Context)
+	// Close closes the plugin client and calls the onClose function if it is set.
+	Close() error
+}
+
 // Plugin is a client for communicating with a plugin over the plugin protocol.
 type Plugin struct {
-	client       *client.Client
-	log          *slog.Logger
-	onClose      func() error
-	info         *protocol.PluginInfo
-	capabilities protocol.PluginCapabilities
+	client        *client.Client
+	log           *slog.Logger
+	onClose       func() error
+	config        any
+	info          *protocol.PluginInfo
+	capabilities  protocol.PluginCapabilities
+	isInitialized bool
+	isShutdown    bool
+	isClosed      bool
 }
 
 type PluginCloseFunc func() error
 
-// WithLogger sets a custom logger for the Plugin.
-func (p *Plugin) WithLogger(logger *slog.Logger) *Plugin {
-	p.log = logger
-	return p
-}
-
 // New creates a new Plugin.
-func New(pluginClient *client.Client, onClose PluginCloseFunc) *Plugin {
+func New(pluginClient *client.Client, config any, onClose PluginCloseFunc) *Plugin {
 	return &Plugin{
-		client:  pluginClient,
-		onClose: onClose,
-		log:     slog.Default(),
+		client:        pluginClient,
+		config:        config,
+		onClose:       onClose,
+		log:           slog.Default(),
+		isInitialized: false,
+		isShutdown:    false,
+		isClosed:      false,
 	}
-}
-
-func (p *Plugin) Close() error {
-	var onErr, clientErr error
-	if p.onClose != nil {
-		onErr = p.onClose()
-	}
-	clientErr = p.client.Close()
-	return errors.Join(onErr, clientErr)
-}
-
-// Shutdown asks the plugin to shut down by calling its `shutdown` method.
-func (p *Plugin) Shutdown(ctx context.Context) {
-	if p.client == nil {
-		return
-	}
-
-	err := p.client.Call(ctx, protocol.MethodShutdown, struct{}{}, nil)
-	if err == nil {
-		return
-	}
-
-	var rpcErr *jsonrpc2.Error
-	if errors.As(err, &rpcErr) && rpcErr.Code == int64(protocol.ErrorCodeNotInitialized) {
-		// plugin never completed initialization, so there is nothing to clean up
-		return
-	}
-
-	// the connection may be gone, but a shutdown failure is not fatal
-	p.log.WarnContext(ctx, "plugin shutdown failed", slog.String("error", err.Error()))
 }
 
 // Initialize sends the `initialize` request to the plugin.
-func (p *Plugin) Initialize(ctx context.Context, workspacePath string, config any) error {
+func (p *Plugin) Initialize(ctx context.Context, workspacePath string) error {
+	if p.isInitialized || p.isShutdown || p.isClosed {
+		return nil
+	}
+
 	processID := os.Getpid()
 	params := &protocol.InitializeParams{
 		ProcessID:     &processID,
 		HostInfo:      &protocol.HostInfo{Name: "goship"}, // TODO: pass version
 		WorkspacePath: workspacePath,
-		Config:        config,
+		Config:        p.config,
 	}
 
 	var result protocol.InitializeResult
@@ -85,6 +72,54 @@ func (p *Plugin) Initialize(ctx context.Context, workspacePath string, config an
 
 	p.info = result.PluginInfo
 	p.capabilities = result.Capabilities
+	p.isInitialized = true
 
 	return nil
+}
+
+// Shutdown asks the plugin to shut down by calling its `shutdown` method.
+func (p *Plugin) Shutdown(ctx context.Context) {
+	if !p.isInitialized || p.isShutdown || p.isClosed {
+		return
+	}
+
+	err := p.client.Call(ctx, protocol.MethodShutdown, nil, nil)
+	if err != nil {
+		// shutdown is the last request a plugin receives, so an error here is not fatal
+		p.log.WarnContext(ctx, "plugin shutdown failed", slog.String("error", err.Error()))
+	}
+
+	p.isShutdown = true
+}
+
+// Exit asks the plugin to exit its process by sending the `exit` notification.
+func (p *Plugin) Exit(ctx context.Context) {
+	if p.isClosed {
+		return
+	}
+
+	err := p.client.Notify(ctx, protocol.MethodExit, nil)
+	if err != nil {
+		// exit is the last message a plugin receives, so an error here is not fatal
+		p.log.WarnContext(ctx, "plugin exit failed", slog.String("error", err.Error()))
+	}
+}
+
+// Close closes the plugin client and calls the onClose function if it is set.
+func (p *Plugin) Close() error {
+	if p.isClosed {
+		return ErrPluginAlreadyClosed
+	}
+	var onErr, clientErr error
+	clientErr = p.client.Close()
+	if p.onClose != nil {
+		onErr = p.onClose()
+	}
+
+	if clientErr == nil && onErr == nil {
+		p.isClosed = true
+		return nil
+	}
+
+	return errors.Join(clientErr, onErr)
 }

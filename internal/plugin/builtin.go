@@ -56,7 +56,7 @@ func GetBuiltinPluginHandler(name string) (server.Handler, error) {
 }
 
 // NewBuiltinPlugin creates a new built-in plugin by establishing a connection between the client and server handlers.
-func NewBuiltinPlugin(ctx context.Context, handler client.Handler, pluginHandler server.Handler) *Plugin {
+func NewBuiltinPlugin(ctx context.Context, config any, handler client.Handler, pluginHandler server.Handler) *Plugin {
 	c := client.NewClient(handler)
 	s := server.NewServer(pluginHandler)
 
@@ -64,7 +64,7 @@ func NewBuiltinPlugin(ctx context.Context, handler client.Handler, pluginHandler
 	c.Connect(ctx, cc)
 	s.Connect(ctx, sc)
 
-	return New(c, func() error {
+	return New(c, config, func() error {
 		return s.Close()
 	})
 }

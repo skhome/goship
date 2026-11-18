@@ -1,220 +1,147 @@
-package pipeline_test
+package pipeline
 
 import (
 	"context"
 	"errors"
 	"testing"
 
-	"github.com/sourcegraph/jsonrpc2"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/skhome/goship/api/plugin/protocol"
 	"github.com/skhome/goship/internal/cli"
-	"github.com/skhome/goship/internal/config"
-	"github.com/skhome/goship/internal/pipeline"
 	"github.com/skhome/goship/internal/plugin"
 	"github.com/skhome/goship/internal/step"
 )
 
-var ErrPluginInitializeFailed = errors.New("plugin initialize failed")
+var (
+	ErrPluginInitializeFailed = errors.New("plugin initialize failed")
+	ErrPluginShutdownFailed   = errors.New("plugin shutdown failed")
+)
 
 type TestDoublePlugin struct {
-	Name             string
-	InitializeFn     func(ctx context.Context, params *protocol.InitializeParams) (*protocol.InitializeResult, error)
-	InitializeCtxs   []context.Context //nolint:containedctx // deliberate: capture context to observe closure
-	InitializeParams []*protocol.InitializeParams
-	ShutdownFn       func(ctx context.Context) error
-	ShutdownCtxs     []context.Context //nolint:containedctx // deliberate: capture context to observe closure
+	InitializeFn        func(ctx context.Context, workspace string) error
+	InitializeCalled    bool
+	InitializeWorkspace string
+	ShutdownFn          func(ctx context.Context)
+	ExitFn              func(ctx context.Context)
+	CloseFn             func() error
+	LifecycleCalls      []string
 }
 
-func (p *TestDoublePlugin) Initialize(ctx context.Context, params *protocol.InitializeParams) (*protocol.InitializeResult, error) {
-	p.InitializeCtxs = append(p.InitializeCtxs, ctx)
-	p.InitializeParams = append(p.InitializeParams, params)
+var _ plugin.Interface = (*TestDoublePlugin)(nil)
+
+func (p *TestDoublePlugin) Initialize(ctx context.Context, workspace string) error {
+	p.LifecycleCalls = append(p.LifecycleCalls, "Initialize")
+	p.InitializeCalled = true
+	p.InitializeWorkspace = workspace
 	if p.InitializeFn != nil {
-		return p.InitializeFn(ctx, params)
-	}
-	return &protocol.InitializeResult{PluginInfo: &protocol.PluginInfo{Name: "plugin"}}, nil
-}
-
-func (p *TestDoublePlugin) Shutdown(ctx context.Context) error {
-	p.ShutdownCtxs = append(p.ShutdownCtxs, ctx)
-	if p.ShutdownFn != nil {
-		return p.ShutdownFn(ctx)
+		return p.InitializeFn(ctx, workspace)
 	}
 	return nil
 }
 
-func (p *TestDoublePlugin) Register() error {
-	handler := &protocol.Handler{
-		Initialize: p.Initialize,
-		Shutdown:   p.Shutdown,
+func (p *TestDoublePlugin) Shutdown(ctx context.Context) {
+	p.LifecycleCalls = append(p.LifecycleCalls, "Shutdown")
+	if p.ShutdownFn != nil {
+		p.ShutdownFn(ctx)
 	}
-	return plugin.Register(p.Name, handler)
 }
 
-func (p *TestDoublePlugin) Unregister() error {
-	return plugin.Unregister(p.Name)
+func (p *TestDoublePlugin) Exit(ctx context.Context) {
+	p.LifecycleCalls = append(p.LifecycleCalls, "Exit")
+	if p.ExitFn != nil {
+		p.ExitFn(ctx)
+	}
 }
 
-func TestNewPipeline(t *testing.T) {
+func (p *TestDoublePlugin) Close() error {
+	p.LifecycleCalls = append(p.LifecycleCalls, "Close")
+	if p.CloseFn != nil {
+		return p.CloseFn()
+	}
+	return nil
+}
+
+func TestInitialize(t *testing.T) {
 	settings := &cli.EnvSettings{
 		WorkspaceDir: "/tmp/workspace",
 	}
 	tests := []struct {
 		name        string
 		plugins     []*TestDoublePlugin
-		config      *config.Config
 		checkError  func(t *testing.T, err error)
-		checkResult func(t *testing.T, p *pipeline.Pipeline, plugins []*TestDoublePlugin)
+		checkResult func(t *testing.T, plugins []*TestDoublePlugin)
 	}{
-		{
-			name: "no plugins",
-			checkError: func(t *testing.T, err error) {
-				require.NoError(t, err)
-			},
-			config: &config.Config{},
-			checkResult: func(t *testing.T, p *pipeline.Pipeline, _ []*TestDoublePlugin) {
-				require.NotNil(t, p)
-			},
-		},
 		{
 			name: "single plugin success",
 			plugins: []*TestDoublePlugin{
-				{Name: "ok"},
+				{},
 			},
-			config: &config.Config{
-				Plugins: []config.PluginConfig{
-					{Name: "ok"},
-				},
-			},
-			checkResult: func(t *testing.T, p *pipeline.Pipeline, _ []*TestDoublePlugin) {
-				require.NotNil(t, p)
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
 			},
 		},
 		{
-			name: "first plugin initialize fail",
+			name: "single plugin fail",
 			plugins: []*TestDoublePlugin{
 				{
-					Name: "fail",
-					InitializeFn: func(_ context.Context, _ *protocol.InitializeParams) (*protocol.InitializeResult, error) {
-						return nil, ErrPluginInitializeFailed
+					InitializeFn: func(_ context.Context, _ string) error {
+						return ErrPluginInitializeFailed
 					},
 				},
 			},
-			config: &config.Config{
-				Plugins: []config.PluginConfig{
-					{Name: "fail"},
-				},
-			},
 			checkError: func(t *testing.T, err error) {
-				var rpcErr *jsonrpc2.Error
-				require.ErrorAs(t, err, &rpcErr)
-				assert.Equal(t, int64(jsonrpc2.CodeInvalidRequest), rpcErr.Code)
-				assert.Equal(t, ErrPluginInitializeFailed.Error(), rpcErr.Message)
+				require.ErrorIs(t, err, ErrPluginInitializeFailed)
 			},
 		},
 		{
-			name: "second plugin initialize fail",
+			name: "multiple plugin first fail",
 			plugins: []*TestDoublePlugin{
 				{
-					Name: "ok",
+					InitializeFn: func(_ context.Context, _ string) error {
+						return ErrPluginInitializeFailed
+					},
 				},
 				{
-					Name: "fail",
-					InitializeFn: func(_ context.Context, _ *protocol.InitializeParams) (*protocol.InitializeResult, error) {
-						return nil, ErrPluginInitializeFailed
+					InitializeFn: func(_ context.Context, _ string) error {
+						return nil
 					},
 				},
 			},
-			config: &config.Config{
-				Plugins: []config.PluginConfig{
-					{Name: "ok"},
-					{Name: "fail"},
-				},
-			},
 			checkError: func(t *testing.T, err error) {
-				var rpcErr *jsonrpc2.Error
-				require.ErrorAs(t, err, &rpcErr)
-				assert.Equal(t, int64(jsonrpc2.CodeInvalidRequest), rpcErr.Code)
-				assert.Equal(t, ErrPluginInitializeFailed.Error(), rpcErr.Message)
+				require.ErrorIs(t, err, ErrPluginInitializeFailed)
 			},
-			checkResult: func(t *testing.T, p *pipeline.Pipeline, plugins []*TestDoublePlugin) {
-				require.Nil(t, p, "pipeline should not be created due to plugin initialization failure")
-				// verify initialize calls
-				assert.Len(t, plugins[0].InitializeCtxs, 1, "first plugin should have been initialized")
-				assert.Len(t, plugins[1].InitializeCtxs, 1, "second plugin should have been initialized")
-				// verify shutdown calls
-				require.Len(t, plugins[0].ShutdownCtxs, 1, "first plugin should have been shutdown")
-				assert.Len(t, plugins[1].ShutdownCtxs, 0, "second plugin should not have been shutdown")
-				// verify that the first plugin's context is canceled
-				select {
-				case <-plugins[0].ShutdownCtxs[0].Done():
-					// context is canceled as expected
-				default:
-					t.Errorf("plugin %q context should be canceled", plugins[0].Name)
-				}
+			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
+				require.True(t, plugins[0].InitializeCalled)
+				require.False(t, plugins[1].InitializeCalled)
 			},
 		},
 		{
-			name: "initialize with workspace dir",
+			name: "workspace",
 			plugins: []*TestDoublePlugin{
-				{Name: "hostinfo"},
+				{},
 			},
-			config: &config.Config{
-				Plugins: []config.PluginConfig{
-					{Name: "hostinfo"},
-				},
-			},
-			checkResult: func(t *testing.T, p *pipeline.Pipeline, plugins []*TestDoublePlugin) {
-				require.NotNil(t, p)
-				require.Len(t, plugins[0].InitializeParams, 1)
-				assert.Equal(t, settings.WorkspaceDir, plugins[0].InitializeParams[0].WorkspacePath)
-			},
-		},
-		{
-			name: "initialize with extra config",
-			plugins: []*TestDoublePlugin{
-				{Name: "ok"},
-			},
-			config: &config.Config{
-				Plugins: []config.PluginConfig{
-					{Name: "ok", Extra: map[string]any{"id": "goship"}},
-				},
-			},
-			checkResult: func(t *testing.T, p *pipeline.Pipeline, plugins []*TestDoublePlugin) {
-				require.NotNil(t, p)
-				require.Len(t, plugins[0].InitializeParams, 1)
-				assert.Equal(t, map[string]any{"id": "goship"}, plugins[0].InitializeParams[0].Config)
+			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
+				require.Equal(t, settings.WorkspaceDir, plugins[0].InitializeWorkspace)
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// register plugins
-			for _, p := range tt.plugins {
-				require.NoError(t, p.Register())
-				t.Cleanup(func() {
-					require.NoError(t, p.Unregister())
-				})
+			// cast test double plugins to plugin.Interface
+			plugins := make([]plugin.Interface, len(tt.plugins))
+			for i, p := range tt.plugins {
+				plugins[i] = p
 			}
 
-			// create new pipeline
-			p, err := pipeline.New(t.Context(), tt.config, settings, []step.ProviderFunc{})
+			// create pipeline with plugin test doubles
+			pipeline := &Pipeline{
+				settings: settings,
+				plugins:  plugins,
+				steps:    []step.Step{},
+			}
 
-			// register cleanup to close the pipeline and its plugin connections
-			// regardless if tests pass or fail, to avoid resource leaks
-			t.Cleanup(func() {
-				if p == nil {
-					return
-				}
-				closerErr := p.Close()
-				if closerErr != nil && errors.Is(closerErr, jsonrpc2.ErrClosed) {
-					return
-				}
-				require.NoError(t, closerErr)
-			})
+			err := pipeline.Initialize(t.Context())
 
 			if tt.checkError != nil {
 				tt.checkError(t, err)
@@ -223,7 +150,93 @@ func TestNewPipeline(t *testing.T) {
 			}
 
 			if tt.checkResult != nil {
-				tt.checkResult(t, p, tt.plugins)
+				tt.checkResult(t, tt.plugins)
+			}
+		})
+	}
+}
+
+func TestShutdown(t *testing.T) {
+	settings := &cli.EnvSettings{
+		WorkspaceDir: "/tmp/workspace",
+	}
+	tests := []struct {
+		name        string
+		plugins     []*TestDoublePlugin
+		checkError  func(t *testing.T, err error)
+		checkResult func(t *testing.T, plugins []*TestDoublePlugin)
+	}{
+		{
+			name: "single plugin",
+			plugins: []*TestDoublePlugin{
+				{},
+			},
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
+				require.Equal(t, []string{"Shutdown", "Exit", "Close"}, plugins[0].LifecycleCalls)
+			},
+		},
+		{
+			name: "multiple plugins in order",
+			plugins: []*TestDoublePlugin{
+				{},
+				{},
+			},
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
+				require.Equal(t, []string{"Shutdown", "Exit", "Close"}, plugins[0].LifecycleCalls)
+				require.Equal(t, []string{"Shutdown", "Exit", "Close"}, plugins[1].LifecycleCalls)
+			},
+		},
+		{
+			name: "close error returned",
+			plugins: []*TestDoublePlugin{
+				{
+					CloseFn: func() error {
+						return ErrPluginShutdownFailed
+					},
+				},
+				{},
+			},
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, ErrPluginShutdownFailed)
+			},
+			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
+				require.Equal(t, []string{"Shutdown", "Exit", "Close"}, plugins[0].LifecycleCalls)
+				require.Equal(t, []string{"Shutdown", "Exit", "Close"}, plugins[1].LifecycleCalls)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// cast test double plugins to plugin.Interface
+			plugins := make([]plugin.Interface, len(tt.plugins))
+			for i, p := range tt.plugins {
+				plugins[i] = p
+			}
+
+			// create pipeline with plugin test doubles
+			pipeline := &Pipeline{
+				settings: settings,
+				plugins:  plugins,
+				steps:    []step.Step{},
+			}
+
+			err := pipeline.Shutdown(t.Context())
+
+			if tt.checkError != nil {
+				tt.checkError(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+
+			if tt.checkResult != nil {
+				tt.checkResult(t, tt.plugins)
 			}
 		})
 	}

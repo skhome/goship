@@ -18,7 +18,7 @@ type CleanStep struct {
 }
 
 // NewCleanStep implements [ProviderFunc].
-func NewCleanStep(cfg *config.Config, settings *cli.EnvSettings, _ []*plugin.Plugin) Step {
+func NewCleanStep(cfg *config.Config, settings *cli.EnvSettings, _ []plugin.Interface) Step {
 	return &CleanStep{
 		fs:      afero.NewOsFs(),
 		distDir: resolveDistDir(settings.WorkspaceDir, cfg.DistDir),

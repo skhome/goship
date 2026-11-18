@@ -10,11 +10,11 @@ import (
 
 var ErrNotConnected = errors.New("client is not connected to a plugin")
 
-// ClientOption defines a function type for configuring a Client.
-type ClientOption func(client *Client)
+// DefaultClientOption defines a function type for configuring a Client.
+type DefaultClientOption func(client *Client)
 
 // WithLogger sets a custom logger for the Client.
-func WithLogger(logger *slog.Logger) ClientOption {
+func WithLogger(logger *slog.Logger) DefaultClientOption {
 	return func(client *Client) {
 		client.log = logger
 	}
@@ -28,7 +28,7 @@ type Client struct {
 }
 
 // NewClient creates a new Client with the given Handler and optional configuration options.
-func NewClient(handler Handler, opts ...ClientOption) *Client {
+func NewClient(handler Handler, opts ...DefaultClientOption) *Client {
 	client := &Client{handler: handler, log: slog.Default()}
 	for _, opt := range opts {
 		opt(client)
@@ -45,4 +45,13 @@ func (c *Client) Call(ctx context.Context, method string, params, result any) er
 		return ErrNotConnected
 	}
 	return c.conn.Call(ctx, method, params, result)
+}
+
+// Notify sends a JSON-RPC notification using the specified method and params.
+// It returns once the notification has been sent and does not wait for a response.
+func (c *Client) Notify(ctx context.Context, method string, params any) error {
+	if c.conn == nil {
+		return ErrNotConnected
+	}
+	return c.conn.Notify(ctx, method, params)
 }

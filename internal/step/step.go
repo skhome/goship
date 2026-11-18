@@ -12,4 +12,4 @@ type Step interface {
 	Execute(ctx context.Context) error
 }
 
-type ProviderFunc func(config *config.Config, settings *cli.EnvSettings, plugins []*plugin.Plugin) Step
+type ProviderFunc func(config *config.Config, settings *cli.EnvSettings, plugins []plugin.Interface) Step
