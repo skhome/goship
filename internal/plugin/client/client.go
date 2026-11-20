@@ -10,25 +10,32 @@ import (
 
 var ErrNotConnected = errors.New("client is not connected to a plugin")
 
-// DefaultClientOption defines a function type for configuring a Client.
-type DefaultClientOption func(client *Client)
+// ClientOption defines a function type for configuring a Client.
+type ClientOption func(client *Client)
 
 // WithLogger sets a custom logger for the Client.
-func WithLogger(logger *slog.Logger) DefaultClientOption {
+func WithLogger(logger *slog.Logger) ClientOption {
 	return func(client *Client) {
 		client.log = logger
+	}
+}
+
+// WithConnection sets a custom JSON-RPC connection for the Client.
+func WithConnection(conn jsonrpc2.JSONRPC2) ClientOption {
+	return func(client *Client) {
+		client.conn = conn
 	}
 }
 
 // Client is a JSON-RPC plugin client that communicates with a plugin (server) over a stream.
 type Client struct {
 	log     *slog.Logger
-	conn    *jsonrpc2.Conn
+	conn    jsonrpc2.JSONRPC2
 	handler Handler
 }
 
 // NewClient creates a new Client with the given Handler and optional configuration options.
-func NewClient(handler Handler, opts ...DefaultClientOption) *Client {
+func NewClient(handler Handler, opts ...ClientOption) *Client {
 	client := &Client{handler: handler, log: slog.Default()}
 	for _, opt := range opts {
 		opt(client)

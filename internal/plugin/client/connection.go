@@ -25,10 +25,7 @@ func (c *Client) Close() error {
 	return c.conn.Close()
 }
 
-func (c *Client) newStreamConnection(
-	ctx context.Context,
-	stream io.ReadWriteCloser,
-) *jsonrpc2.Conn {
+func (c *Client) newStreamConnection(ctx context.Context, stream io.ReadWriteCloser) *jsonrpc2.Conn {
 	h := c.newHandler()
 	l := &debugLogger{c.log}
 	bs := jsonrpc2.NewBufferedStream(stream, jsonrpc2.VSCodeObjectCodec{})

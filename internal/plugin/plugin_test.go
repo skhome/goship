@@ -1,0 +1,502 @@
+package plugin_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"testing"
+
+	"github.com/sourcegraph/jsonrpc2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/skhome/goship/api/plugin/protocol"
+	"github.com/skhome/goship/internal/plugin"
+	"github.com/skhome/goship/internal/plugin/client"
+)
+
+var errCall = errors.New("call failed")
+
+type TestDoubleConnection struct {
+	CallFn   func(ctx context.Context, method string, params, result any, opts ...jsonrpc2.CallOption) error
+	NotifyFn func(ctx context.Context, method string, params any, opts ...jsonrpc2.CallOption) error
+	CloseFn  func() error
+
+	LifecycleCalls []string
+	LastParams     any
+	LastResult     any
+}
+
+var _ jsonrpc2.JSONRPC2 = (*TestDoubleConnection)(nil)
+
+func (c *TestDoubleConnection) Call(ctx context.Context, method string, params, result any, opts ...jsonrpc2.CallOption) error {
+	c.LifecycleCalls = append(c.LifecycleCalls, "call/"+method)
+	c.LastParams = params
+	c.LastResult = result
+	if c.CallFn != nil {
+		return c.CallFn(ctx, method, params, result, opts...)
+	}
+	return nil
+}
+
+func (c *TestDoubleConnection) Notify(ctx context.Context, method string, params any, opts ...jsonrpc2.CallOption) error {
+	c.LifecycleCalls = append(c.LifecycleCalls, "notify/"+method)
+	if c.NotifyFn != nil {
+		return c.NotifyFn(ctx, method, params, opts...)
+	}
+	return nil
+}
+
+func (c *TestDoubleConnection) Close() error {
+	c.LifecycleCalls = append(c.LifecycleCalls, "close")
+	if c.CloseFn != nil {
+		return c.CloseFn()
+	}
+	return nil
+}
+
+func TestPluginInitialize(t *testing.T) {
+	t.Parallel()
+	workspacePath := "/path/to/workspace"
+	config := "foo"
+	tests := []struct {
+		name              string
+		newConn           func(t *testing.T) *TestDoubleConnection
+		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		checkError        func(t *testing.T, err error)
+		checkResult       func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection)
+	}{
+		{
+			name: "initialize success",
+			newConn: func(t *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CallFn: func(_ context.Context, _ string, _, result any, _ ...jsonrpc2.CallOption) error {
+						res, ok := result.(*protocol.InitializeResult)
+						require.True(t, ok)
+						res.PluginInfo = &protocol.PluginInfo{Name: "test-plugin", Version: "1.2.3"}
+						res.Capabilities = protocol.PluginCapabilities{BuildProvider: true}
+						return nil
+					},
+				}
+			},
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.True(t, p.IsInitialized())
+				assert.Equal(t, []string{"call/" + protocol.MethodInitialize}, conn.LifecycleCalls)
+				params, ok := conn.LastParams.(*protocol.InitializeParams)
+				require.True(t, ok)
+				assert.NotNil(t, params.ProcessID)
+				assert.Equal(t, os.Getpid(), *params.ProcessID)
+				assert.NotNil(t, params.HostInfo)
+				assert.Equal(t, "goship", params.HostInfo.Name)
+				assert.Equal(t, workspacePath, params.WorkspacePath)
+				assert.Equal(t, config, params.Config)
+				res, ok := conn.LastResult.(*protocol.InitializeResult)
+				require.True(t, ok)
+				assert.Equal(t, &protocol.PluginInfo{Name: "test-plugin", Version: "1.2.3"}, res.PluginInfo)
+				assert.Equal(t, protocol.PluginCapabilities{BuildProvider: true}, res.Capabilities)
+			},
+		},
+		{
+			name:    "double initialization",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+			},
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.True(t, p.IsInitialized())
+				assert.Equal(t, []string{"call/" + protocol.MethodInitialize}, conn.LifecycleCalls)
+			},
+		},
+		{
+			name: "initialize after shutdown",
+			newConn: func(_ *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				p.Shutdown(t.Context())
+			},
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.True(t, p.IsInitialized())
+				assert.True(t, p.IsShutdown())
+				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodShutdown}, conn.LifecycleCalls)
+			},
+		},
+		{
+			name:    "initialize after close",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Close())
+			},
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.False(t, p.IsShutdown())
+				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
+			},
+		},
+		{
+			name: "initialize error",
+			newConn: func(_ *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CallFn: func(_ context.Context, _ string, _, _ any, _ ...jsonrpc2.CallOption) error {
+						return errCall
+					},
+				}
+			},
+			checkError: func(t *testing.T, err error) {
+				assert.ErrorIs(t, err, errCall)
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.False(t, p.IsInitialized())
+				assert.Equal(t, []string{"call/" + protocol.MethodInitialize}, conn.LifecycleCalls)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			conn := tt.newConn(t)
+			c := client.NewClient(nil, client.WithConnection(conn))
+			p := plugin.New(c, config, nil)
+			if tt.setupPrecondition != nil {
+				tt.setupPrecondition(t, p)
+			}
+			err := p.Initialize(t.Context(), workspacePath)
+			if tt.checkError != nil {
+				tt.checkError(t, err)
+			}
+			if tt.checkResult != nil {
+				tt.checkResult(t, p, conn)
+			}
+		})
+	}
+}
+
+func TestPluginShutdown(t *testing.T) {
+	t.Parallel()
+	workspacePath := "/path/to/workspace"
+	config := "foo"
+	tests := []struct {
+		name              string
+		newConn           func(t *testing.T) *TestDoubleConnection
+		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		checkResult       func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection)
+	}{
+		{
+			name:    "shutdown success",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.True(t, p.IsShutdown())
+				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodShutdown}, conn.LifecycleCalls)
+				assert.Nil(t, conn.LastParams)
+				assert.Nil(t, conn.LastResult)
+			},
+		},
+		{
+			name:    "shutdown before initialize",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.False(t, p.IsInitialized())
+				assert.False(t, p.IsShutdown())
+				assert.Empty(t, conn.LifecycleCalls)
+			},
+		},
+		{
+			name:    "double shutdown",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				p.Shutdown(t.Context())
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.True(t, p.IsShutdown())
+				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodShutdown}, conn.LifecycleCalls)
+			},
+		},
+		{
+			name:    "shutdown after close",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				require.NoError(t, p.Close())
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.False(t, p.IsShutdown())
+				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "close"}, conn.LifecycleCalls)
+			},
+		},
+		{
+			name: "shutdown still applies after a call error",
+			newConn: func(_ *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CallFn: func(_ context.Context, method string, _, _ any, _ ...jsonrpc2.CallOption) error {
+						if method == protocol.MethodShutdown {
+							return errCall
+						}
+						return nil
+					},
+				}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.True(t, p.IsInitialized())
+				assert.True(t, p.IsShutdown())
+				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodShutdown}, conn.LifecycleCalls)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			conn := tt.newConn(t)
+			c := client.NewClient(nil, client.WithConnection(conn))
+			p := plugin.New(c, config, nil)
+			if tt.setupPrecondition != nil {
+				tt.setupPrecondition(t, p)
+			}
+			p.Shutdown(t.Context())
+			tt.checkResult(t, p, conn)
+		})
+	}
+}
+
+func TestPluginExit(t *testing.T) {
+	t.Parallel()
+	workspacePath := "/path/to/workspace"
+	config := "foo"
+	tests := []struct {
+		name              string
+		newConn           func(t *testing.T) *TestDoubleConnection
+		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		checkResult       func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection)
+	}{
+		{
+			name:    "exit success",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.Equal(t, []string{"notify/" + protocol.MethodExit}, conn.LifecycleCalls)
+				assert.Nil(t, conn.LastParams)
+			},
+		},
+		{
+			name:    "exit after initialize and shutdown",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				p.Shutdown(t.Context())
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.True(t, p.IsInitialized())
+				assert.True(t, p.IsShutdown())
+				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodShutdown, "notify/" + protocol.MethodExit}, conn.LifecycleCalls)
+			},
+		},
+		{
+			name:    "double exit",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				p.Exit(t.Context())
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.Equal(t, []string{"notify/" + protocol.MethodExit, "notify/" + protocol.MethodExit}, conn.LifecycleCalls)
+			},
+		},
+		{
+			name:    "exit after close",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Close())
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
+			},
+		},
+		{
+			name: "exit still applies after a notify error",
+			newConn: func(_ *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					NotifyFn: func(_ context.Context, _ string, _ any, _ ...jsonrpc2.CallOption) error {
+						return errCall
+					},
+				}
+			},
+			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+				assert.False(t, p.IsShutdown())
+				assert.Equal(t, []string{"notify/" + protocol.MethodExit}, conn.LifecycleCalls)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			conn := tt.newConn(t)
+			c := client.NewClient(nil, client.WithConnection(conn))
+			p := plugin.New(c, config, nil)
+			if tt.setupPrecondition != nil {
+				tt.setupPrecondition(t, p)
+			}
+			p.Exit(t.Context())
+			tt.checkResult(t, p, conn)
+		})
+	}
+}
+
+func TestPluginClose(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name              string
+		newConn           func(t *testing.T) *TestDoubleConnection
+		onClose           func() error
+		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		checkError        func(t *testing.T, err error)
+		checkResult       func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int)
+	}{
+		{
+			name:    "close success",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
+				assert.Zero(t, onCloseCalls)
+			},
+		},
+		{
+			name:    "close success calls onClose after closing the client",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			onClose: func() error { return nil },
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
+				assert.Equal(t, 1, onCloseCalls)
+			},
+		},
+		{
+			name: "client close error still calls onClose",
+			newConn: func(_ *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CloseFn: func() error { return errCall },
+				}
+			},
+			onClose: func() error { return nil },
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, errCall)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
+				assert.Equal(t, 1, onCloseCalls)
+			},
+		},
+		{
+			name:    "onClose error",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			onClose: func() error { return errCall },
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, errCall)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
+				assert.Equal(t, 1, onCloseCalls)
+			},
+		},
+		{
+			name: "client and onClose error",
+			newConn: func(_ *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CloseFn: func() error { return errCall },
+				}
+			},
+			onClose: func() error { return errCall },
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, errCall)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
+				assert.Equal(t, 1, onCloseCalls)
+			},
+		},
+		{
+			name:    "double close",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			onClose: func() error { return nil },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Close())
+			},
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, plugin.ErrPluginAlreadyClosed)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
+				// onClose was already invoked once by the successful close in the precondition.
+				assert.Equal(t, 1, onCloseCalls)
+			},
+		},
+		{
+			name: "re-close after failed close",
+			newConn: func(_ *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CloseFn: func() error { return errCall },
+				}
+			},
+			onClose: func() error { return nil },
+			setupPrecondition: func(_ *testing.T, p *plugin.Plugin) {
+				p.Close()
+			},
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, errCall)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+				// A failed close does not lock isClosed, so the client and onClose are retried.
+				assert.Equal(t, []string{"close", "close"}, conn.LifecycleCalls)
+				assert.Equal(t, 2, onCloseCalls)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			conn := tt.newConn(t)
+			c := client.NewClient(nil, client.WithConnection(conn))
+			var onCloseCalls int
+			var onClose func() error
+			if tt.onClose != nil {
+				onClose = func() error {
+					onCloseCalls++
+					return tt.onClose()
+				}
+			}
+			p := plugin.New(c, nil, onClose)
+			if tt.setupPrecondition != nil {
+				tt.setupPrecondition(t, p)
+			}
+			err := p.Close()
+			if tt.checkError != nil {
+				tt.checkError(t, err)
+			}
+			tt.checkResult(t, p, conn, onCloseCalls)
+		})
+	}
+}

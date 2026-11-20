@@ -51,6 +51,16 @@ func New(pluginClient *client.Client, config any, onClose PluginCloseFunc) *Plug
 	}
 }
 
+// IsInitialized reports whether the plugin has been initialized successfully.
+func (p *Plugin) IsInitialized() bool {
+	return p.isInitialized
+}
+
+// IsShutdown reports whether the plugin has been shut down.
+func (p *Plugin) IsShutdown() bool {
+	return p.isShutdown
+}
+
 // Initialize sends the `initialize` request to the plugin.
 func (p *Plugin) Initialize(ctx context.Context, workspacePath string) error {
 	if p.isInitialized || p.isShutdown || p.isClosed {
