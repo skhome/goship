@@ -44,44 +44,45 @@ func TestNew(t *testing.T) {
 func TestAddFlags(t *testing.T) {
 	tests := []struct {
 		name        string
-		envSettings string
+		configFile  string
 		args        []string
 		checkResult func(t *testing.T, got *EnvSettings)
 		checkError  func(t *testing.T, err error)
 	}{
 		{
-			name:        "flag overrides env",
-			envSettings: "/from/env.toml",
-			args:        []string{"--config", "/from/flag.yaml"},
+			name:       "flag overrides env",
+			configFile: "/from/env.toml",
+			args:       []string{"--config", "/from/flag.yaml"},
 			checkResult: func(t *testing.T, got *EnvSettings) {
 				assert.Equal(t, "/from/flag.yaml", got.ConfigFile)
 			},
 		},
 		{
-			name:        "short flag overrides env",
-			envSettings: "/from/env.toml",
-			args:        []string{"-f", "/short.yaml"},
+			name:       "short flag overrides env",
+			configFile: "/from/env.toml",
+			args:       []string{"-f", "/short.yaml"},
 			checkResult: func(t *testing.T, got *EnvSettings) {
 				assert.Equal(t, "/short.yaml", got.ConfigFile)
 			},
 		},
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			env := &EnvSettings{ConfigFile: test.envSettings}
+			env := New()
+			env.ConfigFile = tt.configFile
 
 			fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
 			env.AddFlags(fs)
-			err := fs.Parse(test.args)
-			if test.checkError != nil {
-				test.checkError(t, err)
+			err := fs.Parse(tt.args)
+			if tt.checkError != nil {
+				tt.checkError(t, err)
 			} else {
 				require.NoError(t, err)
 			}
-			test.checkResult(t, env)
+			tt.checkResult(t, env)
 		})
 	}
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 
+	"github.com/spf13/afero"
 	"github.com/spf13/pflag"
 )
 
@@ -12,12 +13,15 @@ type EnvSettings struct {
 	ConfigFile string
 	// WorkspaceDir is the location of the workspace directory.
 	WorkspaceDir string
+	// Fs is the filesystem used for workspace operations.
+	Fs afero.Fs
 }
 
 // New initializes and returns new environment settings.
 func New() *EnvSettings {
 	env := &EnvSettings{
 		ConfigFile: os.Getenv("GOSHIP_CONFIG_FILE"),
+		Fs:         afero.NewOsFs(),
 	}
 
 	if os.Getenv("GOSHIP_WORKSPACE_DIR") != "" {
@@ -27,6 +31,11 @@ func New() *EnvSettings {
 	}
 
 	return env
+}
+
+// Filesystem returns the filesystem configured on the environment settings.
+func (s *EnvSettings) Filesystem() afero.Fs {
+	return s.Fs
 }
 
 func (s *EnvSettings) AddFlags(fs *pflag.FlagSet) {

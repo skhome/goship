@@ -20,7 +20,7 @@ type CleanStep struct {
 // NewCleanStep implements [ProviderFunc].
 func NewCleanStep(cfg *config.Config, settings *cli.EnvSettings, _ []plugin.Interface) Step {
 	return &CleanStep{
-		fs:      afero.NewOsFs(),
+		fs:      settings.Filesystem(),
 		distDir: resolveDistDir(settings.WorkspaceDir, cfg.DistDir),
 	}
 }
@@ -38,10 +38,6 @@ func (s *CleanStep) Execute(ctx context.Context) error {
 	// check if the context has been canceled or timed out before proceeding
 	if err := ctx.Err(); err != nil {
 		return err
-	}
-
-	if s.distDir == "" {
-		return nil
 	}
 
 	return s.fs.RemoveAll(s.distDir)
