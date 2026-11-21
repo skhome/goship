@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 
 	"github.com/skhome/goship/internal/cli"
@@ -25,9 +24,13 @@ func NewRootCommand(basename string) *RootCommand {
 		Args:              cobra.NoArgs,
 		ValidArgsFunction: cobra.NoFileCompletions,
 		PersistentPreRunE: func(_ *cobra.Command, _ []string) error {
-			cfg, err := config.LoadConfiguration(afero.NewOsFs(), rootCommand.Settings)
+			cfg, err := config.LoadConfiguration(rootCommand.Settings)
+			if err != nil {
+				return err
+			}
+			cfg.ResolveDefaults()
 			rootCommand.Config = cfg
-			return err
+			return cfg.Validate()
 		},
 	}
 	rootCommand.Command = command

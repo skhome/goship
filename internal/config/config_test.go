@@ -1,148 +1,76 @@
 package config_test
 
 import (
-	"path/filepath"
 	"testing"
 
-	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/skhome/goship/internal/cli"
 	"github.com/skhome/goship/internal/config"
 )
 
-func TestLoadConfiguration(t *testing.T) {
-	t.Parallel()
-
+func TestResolveDefaults(t *testing.T) {
 	tests := []struct {
 		name        string
-		settings    *cli.EnvSettings
-		files       map[string]string
-		checkError  func(t *testing.T, err error)
+		config      *config.Config
 		checkResult func(t *testing.T, conf *config.Config)
 	}{
 		{
-			name:     "default yaml file",
-			settings: &cli.EnvSettings{},
-			files: map[string]string{
-				".goship.yaml": "version: 1",
+			name:   "blank config gets version and dist dir",
+			config: &config.Config{},
+			checkResult: func(t *testing.T, conf *config.Config) {
+				assert.Equal(t, 1, conf.Version)
+				assert.Equal(t, "dist", conf.DistDir)
+			},
+		},
+		{
+			name: "explicit values are preserved",
+			config: &config.Config{
+				Version: 1,
+				DistDir: "out",
 			},
 			checkResult: func(t *testing.T, conf *config.Config) {
-				require.NotNil(t, conf)
 				assert.Equal(t, 1, conf.Version)
+				assert.Equal(t, "out", conf.DistDir)
 			},
 		},
 		{
-			name:     "default yml file",
-			settings: &cli.EnvSettings{},
-			files: map[string]string{
-				".goship.yml": "version: 1",
+			name:   "relative dist dir is cleaned",
+			config: &config.Config{Version: 1, DistDir: "./out//"},
+			checkResult: func(t *testing.T, conf *config.Config) {
+				assert.Equal(t, "out", conf.DistDir)
+			},
+		},
+		{
+			name:   "absolute dist dir is cleaned",
+			config: &config.Config{Version: 1, DistDir: "/build//"},
+			checkResult: func(t *testing.T, conf *config.Config) {
+				assert.Equal(t, "/build", conf.DistDir)
+			},
+		},
+		{
+			name: "external plugin command is cleaned",
+			config: &config.Config{
+				Version: 1,
+				Plugins: []config.PluginConfig{
+					{
+						Name: "go",
+						External: &config.ExternalPluginConfig{
+							Command: "./bin//tool",
+							Args:    []string{"-v"},
+							Env:     map[string]string{"FOO": "bar"},
+						},
+						Extra: map[string]any{"id": "tool"},
+					},
+				},
 			},
 			checkResult: func(t *testing.T, conf *config.Config) {
-				require.NotNil(t, conf)
-				assert.Equal(t, 1, conf.Version)
-			},
-		},
-		{
-			name:     "default toml file",
-			settings: &cli.EnvSettings{},
-			files: map[string]string{
-				".goship.toml": "version = 1",
-			},
-			checkResult: func(t *testing.T, conf *config.Config) {
-				require.NotNil(t, conf)
-				assert.Equal(t, 1, conf.Version)
-			},
-		},
-		{
-			name:     "yaml has precedence over yml",
-			settings: &cli.EnvSettings{},
-			files: map[string]string{
-				".goship.yaml": "version: 1",
-				".goship.yml":  "version: 2",
-			},
-			checkResult: func(t *testing.T, conf *config.Config) {
-				require.NotNil(t, conf)
-				assert.Equal(t, 1, conf.Version)
-			},
-		},
-		{
-			name:     "yml has precedence over toml",
-			settings: &cli.EnvSettings{},
-			files: map[string]string{
-				".goship.yml":  "version: 1",
-				".goship.toml": "version = 2",
-			},
-			checkResult: func(t *testing.T, conf *config.Config) {
-				require.NotNil(t, conf)
-				assert.Equal(t, 1, conf.Version)
-			},
-		},
-		{
-			name:     "yaml has precedence over toml",
-			settings: &cli.EnvSettings{},
-			files: map[string]string{
-				".goship.yaml": "version: 1",
-				".goship.toml": "version = 2",
-			},
-			checkResult: func(t *testing.T, conf *config.Config) {
-				require.NotNil(t, conf)
-				assert.Equal(t, 1, conf.Version)
-			},
-		},
-		{
-			name:     "yaml wins when all extensions exist",
-			settings: &cli.EnvSettings{},
-			files: map[string]string{
-				".goship.yaml": "version: 1",
-				".goship.yml":  "version: 2",
-				".goship.toml": "version = 3",
-			},
-			checkResult: func(t *testing.T, conf *config.Config) {
-				require.NotNil(t, conf)
-				assert.Equal(t, 1, conf.Version)
-			},
-		},
-		{
-			name:     "missing default config file",
-			settings: &cli.EnvSettings{},
-			files:    nil,
-			checkError: func(t *testing.T, err error) {
-				var missingErr config.MissingConfigurationFileError
-				require.ErrorAs(t, err, &missingErr)
-			},
-		},
-		{
-			name:     "missing explicitly given config file",
-			settings: &cli.EnvSettings{ConfigFile: "does-not-exist.yaml"},
-			files:    nil,
-			checkError: func(t *testing.T, err error) {
-				var missingErr config.MissingConfigurationFileError
-				require.ErrorAs(t, err, &missingErr)
-			},
-		},
-		{
-			name:     "explicit config file takes precedence over default names",
-			settings: &cli.EnvSettings{ConfigFile: "my-goship.yaml"},
-			files: map[string]string{
-				"my-goship.yaml": "version: 1",
-				".goship.yaml":   "version: 2",
-			},
-			checkResult: func(t *testing.T, conf *config.Config) {
-				require.NotNil(t, conf)
-				assert.Equal(t, 1, conf.Version)
-			},
-		},
-		{
-			name:     "explicit config file with unsupported extension",
-			settings: &cli.EnvSettings{ConfigFile: "my-goship.json"},
-			files: map[string]string{
-				"my-goship.json": `{}`,
-			},
-			checkError: func(t *testing.T, err error) {
-				var unsupportedErr config.UnsupportedFileTypeError
-				require.ErrorAs(t, err, &unsupportedErr)
+				plugin := conf.Plugins[0]
+				require.NotNil(t, plugin.External)
+				assert.Equal(t, "bin/tool", plugin.External.Command)
+				assert.Equal(t, []string{"-v"}, plugin.External.Args)
+				assert.Equal(t, map[string]string{"FOO": "bar"}, plugin.External.Env)
+				assert.Equal(t, map[string]any{"id": "tool"}, plugin.Extra)
 			},
 		},
 	}
@@ -151,28 +79,89 @@ func TestLoadConfiguration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			fs := afero.NewMemMapFs()
-			for name, content := range tt.files {
-				t.Logf("prepare file %s", name)
-				path, err := filepath.Abs(name)
-				require.NoError(t, err)
-				file, err := fs.Create(path)
-				require.NoError(t, err)
-				_, err = file.WriteString(content)
-				require.NoError(t, err)
-				err = file.Close()
-				require.NoError(t, err)
-			}
-
-			conf, err := config.LoadConfiguration(fs, tt.settings)
-			if tt.checkError != nil {
-				tt.checkError(t, err)
-			} else {
-				require.NoError(t, err)
-			}
+			tt.config.ResolveDefaults()
 			if tt.checkResult != nil {
-				tt.checkResult(t, conf)
+				tt.checkResult(t, tt.config)
 			}
 		})
 	}
+}
+
+func TestValidate(t *testing.T) {
+	tests := []struct {
+		name        string
+		config      *config.Config
+		checkError  func(t *testing.T, err error)
+		checkResult func(t *testing.T, conf *config.Config)
+	}{
+		{
+			name:   "valid config produces no error",
+			config: &config.Config{Version: 1, DistDir: "dist"},
+		},
+		{
+			name:   "unsupported version is reported",
+			config: &config.Config{Version: 2, DistDir: "dist"},
+			checkError: func(t *testing.T, err error) {
+				var versionErr config.UnsupportedVersionError
+				require.ErrorAs(t, err, &versionErr)
+			},
+		},
+		{
+			name:   "dist dir with invalid syntax is reported",
+			config: &config.Config{Version: 1, DistDir: "./out//"},
+			checkError: func(t *testing.T, err error) {
+				var validationErr config.ValidationError
+				require.ErrorAs(t, err, &validationErr)
+				assert.Equal(t, []string{"dist"}, validationErr.Field)
+			},
+		},
+		{
+			name: "missing plugin name and missing external command are merged",
+			config: &config.Config{
+				Version: 1,
+				Plugins: []config.PluginConfig{
+					{External: &config.ExternalPluginConfig{}},
+					{Name: "no-external"},
+				},
+			},
+			checkError: func(t *testing.T, err error) {
+				require.Error(t, err)
+				assert.ErrorContains(t, err, "plugins[0].name: required")
+				assert.ErrorContains(t, err, "plugins[0].external.command: required")
+			},
+		},
+		{
+			name:   "config is valid after resolving defaults",
+			config: &config.Config{DistDir: "./out//"},
+			checkResult: func(t *testing.T, conf *config.Config) {
+				conf.ResolveDefaults()
+				require.NoError(t, conf.Validate())
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := tt.config.Validate()
+			switch {
+			case tt.checkError != nil:
+				tt.checkError(t, err)
+			case tt.checkResult != nil:
+				tt.checkResult(t, tt.config)
+			default:
+				require.NoError(t, err)
+			}
+		})
+	}
+
+	t.Run("external plugin path is built from the passed prefix", func(t *testing.T) {
+		t.Parallel()
+
+		pluginCfg := config.PluginConfig{External: &config.ExternalPluginConfig{}}
+		err := pluginCfg.Validate("plugins", "0")
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "plugins.0.external.command: required")
+	})
 }

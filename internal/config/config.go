@@ -1,44 +1,53 @@
 package config
 
 import (
-	"fmt"
+	"errors"
 	"path/filepath"
 	"slices"
-
-	"github.com/spf13/afero"
-
-	"github.com/skhome/goship/internal/cli"
+	"strconv"
 )
 
 const (
 	supportedVersion = 1
-
-	defaultBasename = ".goship"
-
-	yamlExtension extension = ".yaml"
-	ymlExtension  extension = ".yml"
-	tomlExtension extension = ".toml"
+	defaultDistDir   = "dist"
 )
-
-type extension string
-
-var extensionPrecedence = []extension{
-	yamlExtension, ymlExtension, tomlExtension,
-}
-
-var extensionParsers = map[extension]parserFunc{
-	yamlExtension: ParseYAML,
-	ymlExtension:  ParseYAML,
-	tomlExtension: ParseTOML,
-}
-
-type parserFunc func(data []byte, filename string) (*Config, error)
 
 // Config is the decoded contents of a goship config file.
 type Config struct {
 	Version int            `toml:"version" yaml:"version"`
 	DistDir string         `toml:"dist"    yaml:"dist"`
 	Plugins []PluginConfig `toml:"plugins" yaml:"plugins"`
+}
+
+// ResolveDefaults fills in defaults for unset properties in the configuration.
+func (c *Config) ResolveDefaults() {
+	if c.Version == 0 {
+		c.Version = supportedVersion
+	}
+	if c.DistDir == "" {
+		c.DistDir = defaultDistDir
+	}
+	c.DistDir = cleanPath(c.DistDir)
+	for i := range c.Plugins {
+		c.Plugins[i].ResolveDefaults()
+	}
+}
+
+// Validate reports every invalid property as a single joined error.
+// The optional prefixes extend the field paths used in the error messages.
+func (c *Config) Validate(prefixes ...string) error {
+	var errs error
+	if c.Version != 0 && c.Version != supportedVersion {
+		errs = errors.Join(errs, UnsupportedVersionError(c.Version))
+	}
+	if err := validatePath(prefixes, "dist", c.DistDir); err != nil {
+		errs = errors.Join(errs, err)
+	}
+	for i := range c.Plugins {
+		prefix := append(slices.Clone(prefixes), "plugins["+strconv.Itoa(i)+"]")
+		errs = errors.Join(errs, c.Plugins[i].Validate(prefix...))
+	}
+	return errs
 }
 
 // PluginConfig contains the configuration for a single plugin.
@@ -51,6 +60,27 @@ type PluginConfig struct {
 	Extra map[string]any `toml:"-" yaml:"-"`
 }
 
+// ResolveDefaults fills in the defaults of the optional external plugin configuration.
+func (p *PluginConfig) ResolveDefaults() {
+	if p.External != nil {
+		p.External.ResolveDefaults()
+	}
+}
+
+// Validate reports every invalid property of the plugin as a single joined error.
+func (p *PluginConfig) Validate(prefixes ...string) error {
+	var errs error
+	if p.Name == "" {
+		field := append(slices.Clone(prefixes), "name")
+		errs = errors.Join(errs, ValidationError{Field: field, Problem: "required"})
+	}
+	if p.External != nil {
+		prefix := append(slices.Clone(prefixes), "external")
+		errs = errors.Join(errs, p.External.Validate(prefix...))
+	}
+	return errs
+}
+
 // ExternalPluginConfig defines how to locate and start external plugins.
 type ExternalPluginConfig struct {
 	// Command is the path to the external executable.
@@ -61,47 +91,32 @@ type ExternalPluginConfig struct {
 	Args []string `toml:"args,omitempty" yaml:"args,omitempty"`
 }
 
-// LoadConfiguration reads and parses the config file at path.
-func LoadConfiguration(fs afero.Fs, settings *cli.EnvSettings) (*Config, error) {
-	fpath, err := resolveConfigFilePath(fs, settings.ConfigFile)
-	if err != nil {
-		return nil, err
-	}
-
-	content, err := afero.ReadFile(fs, fpath)
-	if err != nil {
-		return nil, err
-	}
-
-	ext := extension(filepath.Ext(fpath))
-	if !slices.Contains(extensionPrecedence, ext) {
-		return nil, UnsupportedFileTypeError(ext)
-	}
-
-	parse := extensionParsers[ext]
-	return parse(content, fpath)
+// ResolveDefaults cleans the external command path.
+func (e *ExternalPluginConfig) ResolveDefaults() {
+	e.Command = cleanPath(e.Command)
 }
 
-func resolveConfigFilePath(fs afero.Fs, path string) (string, error) {
-	if path == "" {
-		for _, ext := range extensionPrecedence {
-			fname := string(defaultBasename + ext)
-			fpath, err := filepath.Abs(fname)
-			if err != nil {
-				return "", fmt.Errorf("failed to determine absolute path for %s: %w", fname, err)
-			}
-			if _, err := fs.Stat(fpath); err == nil {
-				return fpath, nil
-			}
-		}
-		return path, MissingConfigurationFileError(path)
+// Validate reports an error if the external command is missing or not a clean path.
+func (e *ExternalPluginConfig) Validate(prefixes ...string) error {
+	return validatePath(prefixes, "command", e.Command)
+}
+
+// cleanPath normalizes the path; an empty value is returned as is.
+func cleanPath(value string) string {
+	if value == "" {
+		return value
 	}
-	fpath, err := filepath.Abs(path)
-	if err != nil {
-		return "", fmt.Errorf("failed to determine absolute path for %s: %w", path, err)
+	return filepath.Clean(value)
+}
+
+// validatePath checks a required path property and reports it under the given field.
+func validatePath(prefixes []string, field, value string) error {
+	path := append(slices.Clone(prefixes), field)
+	if value == "" {
+		return ValidationError{Field: path, Problem: "required"}
 	}
-	if _, err := fs.Stat(fpath); err != nil {
-		return "", MissingConfigurationFileError(path)
+	if filepath.Clean(value) != value {
+		return ValidationError{Field: path, Problem: "invalid path"}
 	}
-	return fpath, nil
+	return nil
 }
