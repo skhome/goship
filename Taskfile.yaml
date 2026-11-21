@@ -52,12 +52,12 @@ tasks:
     cmds:
       - go tool gotestsum --format pkgname --format-hide-empty-pkg -- -race ./...
 
-  coverage:
+  test:coverage:
     desc: run all tests with coverage
     cmds:
       - go tool gotestsum --format pkgname --format-hide-empty-pkg -- -coverprofile=dist/coverage.out -coverpkg=github.com/skhome/goship/... ./...
 
-  coverage:html:
+  test:coverage:html:
     desc: generate coverage html report
     cmds:
       - go tool cover -html=dist/coverage.out
