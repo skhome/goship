@@ -39,12 +39,12 @@ type Plugin struct {
 type PluginCloseFunc func() error
 
 // New creates a new Plugin.
-func New(pluginClient *client.Client, config any, onClose PluginCloseFunc) *Plugin {
+func New(pluginClient *client.Client, config any, onClose PluginCloseFunc, logger *slog.Logger) *Plugin {
 	return &Plugin{
 		client:        pluginClient,
 		config:        config,
 		onClose:       onClose,
-		log:           slog.Default(),
+		log:           logger,
 		isInitialized: false,
 		isShutdown:    false,
 		isClosed:      false,

@@ -15,7 +15,7 @@ const exitGraceTimeout = 5 * time.Second
 
 // NewExternalPlugin starts a plugin program at path and returns a plugin client.
 // The context governs the lifetime of the process: canceling it kills the plugin.
-func NewExternalPlugin(ctx context.Context, config any, handler client.Handler, path string, args []string) (*Plugin, error) {
+func NewExternalPlugin(ctx context.Context, config any, handler client.Handler, path string, args []string, logger *slog.Logger) (*Plugin, error) {
 	// setup external plugin
 	cmd := exec.CommandContext(ctx, path, args...)
 
@@ -36,7 +36,7 @@ func NewExternalPlugin(ctx context.Context, config any, handler client.Handler, 
 		return nil, err
 	}
 
-	c := client.NewClient(handler)
+	c := client.NewClient(handler, client.WithLogger(logger))
 	c.ConnectStream(ctx, stdout, stdin)
 
 	// reap the process when it terminates
@@ -46,7 +46,7 @@ func NewExternalPlugin(ctx context.Context, config any, handler client.Handler, 
 		close(done)
 	}()
 
-	p := New(c, config, nil)
+	p := New(c, config, nil, logger)
 	p.onClose = func() error {
 		select {
 		// plugin terminated on its own, which is the expected result of a clean shutdown

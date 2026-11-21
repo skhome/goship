@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"log/slog"
 	"net"
 
 	"github.com/skhome/goship/api/plugin/server"
@@ -56,8 +57,8 @@ func GetBuiltinPluginHandler(name string) (server.Handler, error) {
 }
 
 // NewBuiltinPlugin creates a new built-in plugin by establishing a connection between the client and server handlers.
-func NewBuiltinPlugin(ctx context.Context, config any, handler client.Handler, pluginHandler server.Handler) *Plugin {
-	c := client.NewClient(handler)
+func NewBuiltinPlugin(ctx context.Context, config any, handler client.Handler, pluginHandler server.Handler, logger *slog.Logger) *Plugin {
+	c := client.NewClient(handler, client.WithLogger(logger))
 	s := server.NewServer(pluginHandler)
 
 	cc, sc := net.Pipe()
@@ -66,5 +67,5 @@ func NewBuiltinPlugin(ctx context.Context, config any, handler client.Handler, p
 
 	return New(c, config, func() error {
 		return s.Close()
-	})
+	}, logger)
 }

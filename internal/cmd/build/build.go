@@ -1,6 +1,12 @@
 package build
 
-import "github.com/spf13/cobra"
+import (
+	"log/slog"
+
+	"github.com/spf13/cobra"
+
+	"github.com/skhome/goship/internal/cli"
+)
 
 var (
 	description string
@@ -8,11 +14,14 @@ var (
 )
 
 type Command struct {
-	Command *cobra.Command
+	settings *cli.EnvSettings
 }
 
-func NewBuildCommand(_ string) *Command {
-	build := &Command{}
+func NewBuildCommand(_ string, settings *cli.EnvSettings) *cobra.Command {
+	build := &Command{
+		settings: settings,
+	}
+
 	command := &cobra.Command{
 		Use:     "build",
 		Short:   "Build the project",
@@ -22,10 +31,14 @@ func NewBuildCommand(_ string) *Command {
 			return build.Run()
 		},
 	}
-	build.Command = command
-	return build
+	return command
 }
 
 func (c *Command) Run() error {
+	log := c.settings.Logger()
+	log.Debug("debug message", slog.String("key", "value"))
+	log.Info("info message", slog.String("key", "value"))
+	log.Warn("warn message", slog.String("key", "value"))
+	log.Error("error message", slog.String("key", "value"))
 	return nil
 }

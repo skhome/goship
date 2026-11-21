@@ -97,3 +97,15 @@ func TestAddFlags_RegistersConfigFlag(t *testing.T) {
 	require.NotNil(t, flag)
 	assert.Equal(t, "f", flag.Shorthand)
 }
+
+func TestAddFlags_RegistersLogLevelFlag(t *testing.T) {
+	t.Parallel()
+
+	fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
+	New().AddFlags(fs)
+
+	flag := fs.Lookup("log-level")
+	require.NotNil(t, flag)
+	assert.Empty(t, flag.Shorthand)
+	assert.Equal(t, "info", flag.DefValue)
+}

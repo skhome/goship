@@ -22,12 +22,14 @@ func New(ctx context.Context, conf *config.Config, settings *cli.EnvSettings, st
 	pipeline := new(Pipeline)
 	pipeline.settings = settings
 
+	logger := settings.Logger()
+
 	// create and connect plugins
 	for _, pc := range conf.Plugins {
 		var p *plugin.Plugin
 		if pc.External != nil {
 			var err error
-			p, err = plugin.NewExternalPlugin(ctx, pc.Extra, nil, pc.External.Command, pc.External.Args)
+			p, err = plugin.NewExternalPlugin(ctx, pc.Extra, nil, pc.External.Command, pc.External.Args, logger)
 			if err != nil {
 				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
@@ -36,7 +38,7 @@ func New(ctx context.Context, conf *config.Config, settings *cli.EnvSettings, st
 			if err != nil {
 				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
-			p = plugin.NewBuiltinPlugin(ctx, pc.Extra, nil, handler)
+			p = plugin.NewBuiltinPlugin(ctx, pc.Extra, nil, handler, logger)
 		}
 		pipeline.plugins = append(pipeline.plugins, p)
 	}

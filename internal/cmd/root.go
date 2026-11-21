@@ -23,7 +23,8 @@ func NewRootCommand(basename string) *RootCommand {
 		Long:              "release management tool for publishing software",
 		Args:              cobra.NoArgs,
 		ValidArgsFunction: cobra.NoFileCompletions,
-		PersistentPreRunE: func(_ *cobra.Command, _ []string) error {
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			rootCommand.Settings.InitializeLogging(cmd.OutOrStdout())
 			cfg, err := config.LoadConfiguration(rootCommand.Settings)
 			if err != nil {
 				return err
@@ -41,7 +42,7 @@ func NewRootCommand(basename string) *RootCommand {
 	rootCommand.Settings = settings
 
 	// add commands
-	command.AddCommand(build.NewBuildCommand(basename).Command)
+	command.AddCommand(build.NewBuildCommand(basename, settings))
 
 	return &RootCommand{
 		Command:  command,

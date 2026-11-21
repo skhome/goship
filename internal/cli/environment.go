@@ -2,7 +2,9 @@ package cli
 
 import (
 	"os"
+	"sync"
 
+	"charm.land/log/v2"
 	"github.com/spf13/afero"
 	"github.com/spf13/pflag"
 )
@@ -13,21 +15,28 @@ type EnvSettings struct {
 	ConfigFile string
 	// WorkspaceDir is the location of the workspace directory.
 	WorkspaceDir string
+	// LogLevel is the minimum log level emitted by Logger.
+	LogLevel LogLevelType
 	// Fs is the filesystem used for workspace operations.
 	Fs afero.Fs
+
+	logger  *log.Logger
+	logOnce sync.Once
 }
 
 // New initializes and returns new environment settings.
 func New() *EnvSettings {
 	env := &EnvSettings{
-		ConfigFile: os.Getenv("GOSHIP_CONFIG_FILE"),
-		Fs:         afero.NewOsFs(),
+		LogLevel:     LogLevelType(log.InfoLevel),
+		ConfigFile:   os.Getenv("GOSHIP_CONFIG_FILE"),
+		WorkspaceDir: os.Getenv("GOSHIP_WORKSPACE_DIR"),
+		Fs:           afero.NewOsFs(),
 	}
 
-	if os.Getenv("GOSHIP_WORKSPACE_DIR") != "" {
-		env.WorkspaceDir = os.Getenv("GOSHIP_WORKSPACE_DIR")
-	} else if workingDir, err := os.Getwd(); err == nil {
-		env.WorkspaceDir = workingDir
+	if env.WorkspaceDir == "" {
+		if workingDir, err := os.Getwd(); err == nil {
+			env.WorkspaceDir = workingDir
+		}
 	}
 
 	return env
@@ -39,6 +48,7 @@ func (s *EnvSettings) Filesystem() afero.Fs {
 }
 
 func (s *EnvSettings) AddFlags(fs *pflag.FlagSet) {
-	fs.StringVarP(&s.ConfigFile, "config", "f", "", "Load configuration from file")
-	fs.StringVar(&s.WorkspaceDir, "workspace", "", "Set the workspace directory")
+	fs.StringVarP(&s.ConfigFile, "config", "f", s.ConfigFile, "Load configuration from file")
+	fs.StringVar(&s.WorkspaceDir, "workspace", s.WorkspaceDir, "Set the workspace directory")
+	fs.Var(&s.LogLevel, "log-level", "Set the minimum log level (debug, info, warn, error)")
 }

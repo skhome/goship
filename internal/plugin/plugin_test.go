@@ -3,6 +3,7 @@ package plugin_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"testing"
 
@@ -16,6 +17,10 @@ import (
 )
 
 var errCall = errors.New("call failed")
+
+func testLogger() *slog.Logger {
+	return slog.New(slog.DiscardHandler)
+}
 
 type TestDoubleConnection struct {
 	CallFn   func(ctx context.Context, method string, params, result any, opts ...jsonrpc2.CallOption) error
@@ -169,7 +174,7 @@ func TestPluginInitialize(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
 			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, config, nil)
+			p := plugin.New(c, config, nil, testLogger())
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -268,7 +273,7 @@ func TestPluginShutdown(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
 			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, config, nil)
+			p := plugin.New(c, config, nil, testLogger())
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -350,7 +355,7 @@ func TestPluginExit(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
 			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, config, nil)
+			p := plugin.New(c, config, nil, testLogger())
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -488,7 +493,7 @@ func TestPluginClose(t *testing.T) {
 					return tt.onClose()
 				}
 			}
-			p := plugin.New(c, nil, onClose)
+			p := plugin.New(c, nil, onClose, testLogger())
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
