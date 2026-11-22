@@ -29,9 +29,9 @@ type InitializeParams struct {
 	WorkspacePath string `json:"workspacePath,omitempty"`
 	// Config contains the configuration values for this plugin from the global configuration.
 	Config any `json:"config,omitempty"`
-	// Trace contains the initial trace setting.
-	// If omitted, the plugin should assume that tracing is disabled.
-	Trace *TraceValue `json:"trace,omitempty"`
+	// Verbose indicates that the host is running in verbose mode.
+	// If omitted, the plugin should assume verbose mode is disabled.
+	Verbose bool `json:"verbose,omitempty"`
 }
 
 type HostInfo struct {

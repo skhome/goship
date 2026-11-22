@@ -22,6 +22,21 @@ func testLogger() *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
+type fakeSettings struct {
+	workspace string
+	verbose   bool
+}
+
+var _ plugin.Settings = fakeSettings{}
+
+func (s fakeSettings) Workspace() string {
+	return s.workspace
+}
+
+func (s fakeSettings) IsVerbose() bool {
+	return s.verbose
+}
+
 type TestDoubleConnection struct {
 	CallFn   func(ctx context.Context, method string, params, result any, opts ...jsonrpc2.CallOption) error
 	NotifyFn func(ctx context.Context, method string, params any, opts ...jsonrpc2.CallOption) error
@@ -97,6 +112,7 @@ func TestPluginInitialize(t *testing.T) {
 				assert.NotNil(t, params.HostInfo)
 				assert.Equal(t, "goship", params.HostInfo.Name)
 				assert.Equal(t, workspacePath, params.WorkspacePath)
+				assert.False(t, params.Verbose)
 				assert.Equal(t, config, params.Config)
 				res, ok := conn.LastResult.(*protocol.InitializeResult)
 				require.True(t, ok)
@@ -108,7 +124,7 @@ func TestPluginInitialize(t *testing.T) {
 			name:    "double initialization",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
 			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
-				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
 			},
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
@@ -124,7 +140,7 @@ func TestPluginInitialize(t *testing.T) {
 				return &TestDoubleConnection{}
 			},
 			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
-				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
 				p.Shutdown(t.Context())
 			},
 			checkError: func(t *testing.T, err error) {
@@ -178,7 +194,7 @@ func TestPluginInitialize(t *testing.T) {
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
-			err := p.Initialize(t.Context(), workspacePath)
+			err := p.Initialize(t.Context(), fakeSettings{workspace: workspacePath})
 			if tt.checkError != nil {
 				tt.checkError(t, err)
 			}
@@ -203,7 +219,7 @@ func TestPluginShutdown(t *testing.T) {
 			name:    "shutdown success",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
 			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
-				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
 			},
 			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
 				assert.True(t, p.IsShutdown())
@@ -225,7 +241,7 @@ func TestPluginShutdown(t *testing.T) {
 			name:    "double shutdown",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
 			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
-				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
 				p.Shutdown(t.Context())
 			},
 			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
@@ -237,7 +253,7 @@ func TestPluginShutdown(t *testing.T) {
 			name:    "shutdown after close",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
 			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
-				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
 				require.NoError(t, p.Close())
 			},
 			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
@@ -258,7 +274,7 @@ func TestPluginShutdown(t *testing.T) {
 				}
 			},
 			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
-				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
 			},
 			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
 				assert.True(t, p.IsInitialized())
@@ -305,7 +321,7 @@ func TestPluginExit(t *testing.T) {
 			name:    "exit after initialize and shutdown",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
 			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
-				require.NoError(t, p.Initialize(t.Context(), workspacePath))
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
 				p.Shutdown(t.Context())
 			},
 			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {

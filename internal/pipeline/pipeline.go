@@ -69,7 +69,7 @@ func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.Pr
 // Initialize sends the `initialize` request to all plugins in the pipeline.
 func (p *Pipeline) Initialize(ctx context.Context) error {
 	for _, pl := range p.plugins {
-		if err := pl.Initialize(ctx, p.settings.Workspace()); err != nil {
+		if err := pl.Initialize(ctx, p.settings); err != nil {
 			return err
 		}
 	}

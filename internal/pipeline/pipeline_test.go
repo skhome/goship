@@ -18,23 +18,23 @@ var (
 )
 
 type TestDoublePlugin struct {
-	InitializeFn        func(ctx context.Context, workspace string) error
-	InitializeCalled    bool
-	InitializeWorkspace string
-	ShutdownFn          func(ctx context.Context)
-	ExitFn              func(ctx context.Context)
-	CloseFn             func() error
-	LifecycleCalls      []string
+	InitializeFn       func(ctx context.Context, settings plugin.Settings) error
+	InitializeCalled   bool
+	InitializeSettings plugin.Settings
+	ShutdownFn         func(ctx context.Context)
+	ExitFn             func(ctx context.Context)
+	CloseFn            func() error
+	LifecycleCalls     []string
 }
 
 var _ plugin.Interface = (*TestDoublePlugin)(nil)
 
-func (p *TestDoublePlugin) Initialize(ctx context.Context, workspace string) error {
+func (p *TestDoublePlugin) Initialize(ctx context.Context, settings plugin.Settings) error {
 	p.LifecycleCalls = append(p.LifecycleCalls, "Initialize")
 	p.InitializeCalled = true
-	p.InitializeWorkspace = workspace
+	p.InitializeSettings = settings
 	if p.InitializeFn != nil {
-		return p.InitializeFn(ctx, workspace)
+		return p.InitializeFn(ctx, settings)
 	}
 	return nil
 }
@@ -82,7 +82,7 @@ func TestInitialize(t *testing.T) {
 			name: "single plugin fail",
 			plugins: []*TestDoublePlugin{
 				{
-					InitializeFn: func(_ context.Context, _ string) error {
+					InitializeFn: func(_ context.Context, _ plugin.Settings) error {
 						return ErrPluginInitializeFailed
 					},
 				},
@@ -95,12 +95,12 @@ func TestInitialize(t *testing.T) {
 			name: "multiple plugin first fail",
 			plugins: []*TestDoublePlugin{
 				{
-					InitializeFn: func(_ context.Context, _ string) error {
+					InitializeFn: func(_ context.Context, _ plugin.Settings) error {
 						return ErrPluginInitializeFailed
 					},
 				},
 				{
-					InitializeFn: func(_ context.Context, _ string) error {
+					InitializeFn: func(_ context.Context, _ plugin.Settings) error {
 						return nil
 					},
 				},
@@ -119,7 +119,7 @@ func TestInitialize(t *testing.T) {
 				{},
 			},
 			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
-				require.Equal(t, settings.Workspace(), plugins[0].InitializeWorkspace)
+				require.Equal(t, settings.Workspace(), plugins[0].InitializeSettings.Workspace())
 			},
 		},
 	}

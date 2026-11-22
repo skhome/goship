@@ -96,6 +96,11 @@ func (s *EnvSettings) Workspace() string {
 	return s.workspaceDir
 }
 
+// IsVerbose reports whether verbose (debug) logging is enabled.
+func (s *EnvSettings) IsVerbose() bool {
+	return s.verbose
+}
+
 // Initialize performs the full initialization exactly once: it sets up the logger,
 // the registry of built-in plugin handlers, and the configuration.
 // Initialization stops at the first failing phase; the error is cached and

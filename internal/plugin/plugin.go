@@ -16,13 +16,20 @@ var ErrPluginAlreadyClosed = errors.New("plugin already closed")
 
 type Interface interface {
 	// Initialize sends the `initialize` request to the plugin.
-	Initialize(ctx context.Context, workspacePath string) error
+	Initialize(ctx context.Context, settings Settings) error
 	// Shutdown asks the plugin to shut down by calling its `shutdown` method.
 	Shutdown(ctx context.Context)
 	// Exit asks the plugin to exit its process by sending the `exit` notification.
 	Exit(ctx context.Context)
 	// Close closes the plugin client and calls the onClose function if it is set.
 	Close() error
+}
+
+// Settings carries the host settings a plugin needs during initialization.
+// *cli.EnvSettings satisfies this interface.
+type Settings interface {
+	Workspace() string
+	IsVerbose() bool
 }
 
 // Plugin is a client for communicating with a plugin over the plugin protocol.
@@ -64,7 +71,7 @@ func (p *Plugin) IsShutdown() bool {
 }
 
 // Initialize sends the `initialize` request to the plugin.
-func (p *Plugin) Initialize(ctx context.Context, workspacePath string) error {
+func (p *Plugin) Initialize(ctx context.Context, settings Settings) error {
 	if p.isInitialized || p.isShutdown || p.isClosed {
 		return nil
 	}
@@ -73,7 +80,8 @@ func (p *Plugin) Initialize(ctx context.Context, workspacePath string) error {
 	params := &protocol.InitializeParams{
 		ProcessID:     &processID,
 		HostInfo:      &protocol.HostInfo{Name: "goship"}, // TODO: pass version
-		WorkspacePath: workspacePath,
+		WorkspacePath: settings.Workspace(),
+		Verbose:       settings.IsVerbose(),
 		Config:        p.config,
 	}
 
