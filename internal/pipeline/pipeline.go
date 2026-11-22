@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/skhome/goship/internal/cli"
-	"github.com/skhome/goship/internal/config"
 	"github.com/skhome/goship/internal/plugin"
 	_ "github.com/skhome/goship/internal/plugin/builtin/golang" // register golang plugin
 	"github.com/skhome/goship/internal/step"
@@ -18,14 +17,14 @@ type Pipeline struct {
 }
 
 // New creates a new pipeline with the given plugin configurations.
-func New(ctx context.Context, conf *config.Config, settings *cli.EnvSettings, stepProviders []step.ProviderFunc) (*Pipeline, error) {
+func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.ProviderFunc) (*Pipeline, error) {
 	pipeline := new(Pipeline)
 	pipeline.settings = settings
 
 	logger := settings.Logger()
 
 	// create and connect plugins
-	for _, pc := range conf.Plugins {
+	for _, pc := range settings.Config().Plugins {
 		var p *plugin.Plugin
 		if pc.External != nil {
 			var err error
@@ -45,7 +44,7 @@ func New(ctx context.Context, conf *config.Config, settings *cli.EnvSettings, st
 
 	// create pipeline steps
 	for _, provider := range stepProviders {
-		pipeline.steps = append(pipeline.steps, provider(conf, settings, pipeline.plugins))
+		pipeline.steps = append(pipeline.steps, provider(settings, pipeline.plugins))
 	}
 
 	return pipeline, nil
@@ -54,7 +53,7 @@ func New(ctx context.Context, conf *config.Config, settings *cli.EnvSettings, st
 // Initialize sends the `initialize` request to all plugins in the pipeline.
 func (p *Pipeline) Initialize(ctx context.Context) error {
 	for _, pl := range p.plugins {
-		if err := pl.Initialize(ctx, p.settings.WorkspaceDir); err != nil {
+		if err := pl.Initialize(ctx, p.settings.Workspace()); err != nil {
 			return err
 		}
 	}

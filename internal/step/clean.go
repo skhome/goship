@@ -2,26 +2,28 @@ package step
 
 import (
 	"context"
+	"log/slog"
 	"path/filepath"
 
 	"github.com/spf13/afero"
 
 	"github.com/skhome/goship/internal/cli"
-	"github.com/skhome/goship/internal/config"
 	"github.com/skhome/goship/internal/plugin"
 )
 
 // CleanStep optionally cleans the distribution directory from previous pipeline runs to ensure a clean run.
 type CleanStep struct {
+	log     *slog.Logger
 	fs      afero.Fs
 	distDir string
 }
 
 // NewCleanStep implements [ProviderFunc].
-func NewCleanStep(cfg *config.Config, settings *cli.EnvSettings, _ []plugin.Interface) Step {
+func NewCleanStep(settings *cli.EnvSettings, _ []plugin.Interface) Step {
 	return &CleanStep{
+		log:     settings.Logger(),
 		fs:      settings.Filesystem(),
-		distDir: resolveDistDir(settings.WorkspaceDir, cfg.DistDir),
+		distDir: resolveDistDir(settings.Workspace(), settings.Config().DistDir),
 	}
 }
 
@@ -40,5 +42,6 @@ func (s *CleanStep) Execute(ctx context.Context) error {
 		return err
 	}
 
+	s.log.InfoContext(ctx, "cleaning distribution directory", slog.String("dir", s.distDir))
 	return s.fs.RemoveAll(s.distDir)
 }

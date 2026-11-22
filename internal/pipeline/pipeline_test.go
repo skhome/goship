@@ -62,9 +62,7 @@ func (p *TestDoublePlugin) Close() error {
 }
 
 func TestInitialize(t *testing.T) {
-	settings := &cli.EnvSettings{
-		WorkspaceDir: "/tmp/workspace",
-	}
+	settings := cli.New(cli.WithWorkspaceDir("/tmp/workspace"))
 	tests := []struct {
 		name        string
 		plugins     []*TestDoublePlugin
@@ -121,7 +119,7 @@ func TestInitialize(t *testing.T) {
 				{},
 			},
 			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
-				require.Equal(t, settings.WorkspaceDir, plugins[0].InitializeWorkspace)
+				require.Equal(t, settings.Workspace(), plugins[0].InitializeWorkspace)
 			},
 		},
 	}
@@ -157,9 +155,7 @@ func TestInitialize(t *testing.T) {
 }
 
 func TestShutdown(t *testing.T) {
-	settings := &cli.EnvSettings{
-		WorkspaceDir: "/tmp/workspace",
-	}
+	settings := cli.New()
 	tests := []struct {
 		name        string
 		plugins     []*TestDoublePlugin

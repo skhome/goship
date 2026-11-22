@@ -1,6 +1,7 @@
 package step_test
 
 import (
+	"bytes"
 	"context"
 	"path/filepath"
 	"testing"
@@ -82,13 +83,12 @@ func TestExecute(t *testing.T) {
 			}
 
 			// prepare environment
-			settings := cli.New()
-			settings.WorkspaceDir = workspaceDir
-			settings.Fs = fs
 			cfg := &config.Config{DistDir: tt.distDir}
+			settings := cli.New(cli.WithFilesystem(fs), cli.WithWorkspaceDir(workspaceDir), cli.WithConfig(cfg))
+			settings.InitializeLogging(new(bytes.Buffer))
 
 			// create clean step
-			s := step.NewCleanStep(cfg, settings, nil)
+			s := step.NewCleanStep(settings, nil)
 
 			// prepare context
 			ctx := t.Context()

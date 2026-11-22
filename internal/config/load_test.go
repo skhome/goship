@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/skhome/goship/internal/cli"
 	"github.com/skhome/goship/internal/config"
 )
 
@@ -156,12 +155,7 @@ func TestLoadConfiguration(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			settings := &cli.EnvSettings{
-				ConfigFile: tt.configFile,
-				Fs:         fs,
-			}
-
-			conf, err := config.LoadConfiguration(settings)
+			conf, err := config.LoadConfiguration(fs, tt.configFile)
 			if tt.checkError != nil {
 				tt.checkError(t, err)
 			} else {

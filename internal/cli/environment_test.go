@@ -18,14 +18,14 @@ func TestNew(t *testing.T) {
 			name: "reads config file from env",
 			env:  map[string]string{"GOSHIP_CONFIG_FILE": "/etc/goship.toml"},
 			checkResult: func(t *testing.T, got *EnvSettings) {
-				assert.Equal(t, "/etc/goship.toml", got.ConfigFile)
+				assert.Equal(t, "/etc/goship.toml", got.configFile)
 			},
 		},
 		{
 			name: "empty by default",
 			env:  nil,
 			checkResult: func(t *testing.T, got *EnvSettings) {
-				assert.Empty(t, got.ConfigFile)
+				assert.Empty(t, got.configFile)
 			},
 		},
 	}
@@ -54,7 +54,7 @@ func TestAddFlags(t *testing.T) {
 			configFile: "/from/env.toml",
 			args:       []string{"--config", "/from/flag.yaml"},
 			checkResult: func(t *testing.T, got *EnvSettings) {
-				assert.Equal(t, "/from/flag.yaml", got.ConfigFile)
+				assert.Equal(t, "/from/flag.yaml", got.configFile)
 			},
 		},
 		{
@@ -62,7 +62,7 @@ func TestAddFlags(t *testing.T) {
 			configFile: "/from/env.toml",
 			args:       []string{"-f", "/short.yaml"},
 			checkResult: func(t *testing.T, got *EnvSettings) {
-				assert.Equal(t, "/short.yaml", got.ConfigFile)
+				assert.Equal(t, "/short.yaml", got.configFile)
 			},
 		},
 	}
@@ -72,7 +72,7 @@ func TestAddFlags(t *testing.T) {
 			t.Parallel()
 
 			env := New()
-			env.ConfigFile = tt.configFile
+			env.configFile = tt.configFile
 
 			fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
 			env.AddFlags(fs)

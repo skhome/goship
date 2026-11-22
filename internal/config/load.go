@@ -6,8 +6,6 @@ import (
 	"slices"
 
 	"github.com/spf13/afero"
-
-	"github.com/skhome/goship/internal/cli"
 )
 
 const defaultBasename = ".goship"
@@ -33,10 +31,8 @@ var extensionParsers = map[extension]parserFunc{
 }
 
 // LoadConfiguration reads and parses the config file at path.
-func LoadConfiguration(settings *cli.EnvSettings) (*Config, error) {
-	fs := settings.Filesystem()
-
-	fpath, err := resolveConfigFilePath(fs, settings.ConfigFile)
+func LoadConfiguration(fs afero.Fs, filePath string) (*Config, error) {
+	fpath, err := resolveConfigFilePath(fs, filePath)
 	if err != nil {
 		return nil, err
 	}

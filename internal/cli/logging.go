@@ -33,7 +33,7 @@ func (l *LogLevelType) Type() string {
 func (s *EnvSettings) InitializeLogging(w io.Writer) {
 	s.logOnce.Do(func() {
 		logger := log.New(w)
-		logger.SetLevel(log.Level(s.LogLevel))
+		logger.SetLevel(log.Level(s.logLevel))
 		logger.SetReportTimestamp(false)
 		logger.SetReportCaller(false)
 		logger.SetStyles(styles())
@@ -61,7 +61,7 @@ func styles() *log.Styles {
 	}
 
 	return &log.Styles{
-		Message:   lipgloss.NewStyle().UnsetAlign().Width(32),
+		Message:   lipgloss.NewStyle().UnsetAlign().Width(40),
 		Key:       faint(lipgloss.White),
 		Value:     lipgloss.NewStyle(),
 		Separator: faint(lipgloss.White),
