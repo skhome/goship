@@ -443,6 +443,22 @@ func TestPluginClose(t *testing.T) {
 			},
 		},
 		{
+			name: "plugin closed the connection itself during exit (client and onClose)",
+			newConn: func(_ *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CloseFn: func() error { return jsonrpc2.ErrClosed },
+				}
+			},
+			onClose: func() error { return jsonrpc2.ErrClosed },
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
+				assert.Equal(t, 1, onCloseCalls)
+			},
+		},
+		{
 			name:    "double close",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
 			onClose: func() error { return nil },

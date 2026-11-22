@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/sourcegraph/jsonrpc2"
+
 	"github.com/skhome/goship/api/plugin/protocol"
 	"github.com/skhome/goship/internal/plugin/client"
 )
@@ -124,6 +126,15 @@ func (p *Plugin) Close() error {
 	clientErr = p.client.Close()
 	if p.onClose != nil {
 		onErr = p.onClose()
+	}
+
+	// A plugin that closed the connection itself (e.g. on receiving `exit`)
+	// already shut it down, so re-closing it reports it as closed.
+	if errors.Is(clientErr, jsonrpc2.ErrClosed) {
+		clientErr = nil
+	}
+	if errors.Is(onErr, jsonrpc2.ErrClosed) {
+		onErr = nil
 	}
 
 	if clientErr == nil && onErr == nil {
