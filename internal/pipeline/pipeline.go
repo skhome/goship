@@ -6,7 +6,6 @@ import (
 
 	"github.com/skhome/goship/internal/cli"
 	"github.com/skhome/goship/internal/plugin"
-	_ "github.com/skhome/goship/internal/plugin/builtin/golang" // register golang plugin
 	"github.com/skhome/goship/internal/step"
 )
 
@@ -50,7 +49,7 @@ func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.Pr
 				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
 		} else {
-			handler, err := plugin.GetBuiltinPluginHandler(pc.Name)
+			handler, err := settings.PluginRegistry().Handler(pc.Name)
 			if err != nil {
 				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}

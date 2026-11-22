@@ -5,15 +5,18 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/skhome/goship/internal/config"
 )
 
 func TestLoggerWith(t *testing.T) {
 	t.Parallel()
 
-	env := New()
+	env := New(WithConfig(&config.Config{}))
 
 	buf := new(bytes.Buffer)
-	env.InitializeLogging(buf)
+	require.NoError(t, env.Initialize(buf))
 
 	logger := env.LoggerWith("plugin", "go")
 	logger.Info("hello world")

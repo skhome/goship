@@ -22,8 +22,7 @@ func NewRootCommand(basename string) *RootCommand {
 		Args:              cobra.NoArgs,
 		ValidArgsFunction: cobra.NoFileCompletions,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
-			root.Settings.InitializeLogging(cmd.OutOrStdout())
-			return root.Settings.InitializeConfig()
+			return root.Settings.Initialize(cmd.OutOrStdout())
 		},
 	}
 	root.Command = command

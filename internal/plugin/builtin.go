@@ -27,29 +27,27 @@ func (e PluginUnknownError) Error() string {
 // mapping plugin names to their corresponding plugin handlers.
 type BuiltInPluginRegistry map[string]server.Handler
 
-var builtinPlugins = make(BuiltInPluginRegistry)
-
 // Register a new built-in plugin handler with the given name in the registry.
-func Register(name string, handler server.Handler) error {
-	if _, ok := builtinPlugins[name]; ok {
+func (r BuiltInPluginRegistry) Register(name string, handler server.Handler) error {
+	if _, ok := r[name]; ok {
 		return PluginAlreadyRegisteredError(name)
 	}
-	builtinPlugins[name] = handler
+	r[name] = handler
 	return nil
 }
 
 // Unregister removes a built-in plugin handler with the given name from the registry.
-func Unregister(name string) error {
-	if _, ok := builtinPlugins[name]; !ok {
+func (r BuiltInPluginRegistry) Unregister(name string) error {
+	if _, ok := r[name]; !ok {
 		return PluginUnknownError(name)
 	}
-	delete(builtinPlugins, name)
+	delete(r, name)
 	return nil
 }
 
-// GetBuiltinPluginHandler retrieves a built-in plugin handler by name from the registry.
-func GetBuiltinPluginHandler(name string) (server.Handler, error) {
-	handler, ok := builtinPlugins[name]
+// Handler retrieves a built-in plugin handler by name from the registry.
+func (r BuiltInPluginRegistry) Handler(name string) (server.Handler, error) {
+	handler, ok := r[name]
 	if !ok {
 		return nil, PluginUnknownError(name)
 	}

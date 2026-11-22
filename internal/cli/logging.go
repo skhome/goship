@@ -28,17 +28,14 @@ func (l *LogLevelType) Type() string {
 	return "level"
 }
 
-// InitializeLogging creates the underlying logger exactly once,
-// configured with the current LogLevel. Subsequent calls are no-ops.
-func (s *EnvSettings) InitializeLogging(w io.Writer) {
-	s.logOnce.Do(func() {
-		logger := log.New(w)
-		logger.SetLevel(log.Level(s.logLevel))
-		logger.SetReportTimestamp(false)
-		logger.SetReportCaller(false)
-		logger.SetStyles(styles())
-		s.logger = logger
-	})
+// initializeLogging creates the underlying logger, configured with the current LogLevel.
+func (s *EnvSettings) initializeLogging(w io.Writer) {
+	logger := log.New(w)
+	logger.SetLevel(log.Level(s.logLevel))
+	logger.SetReportTimestamp(false)
+	logger.SetReportCaller(false)
+	logger.SetStyles(styles())
+	s.logger = logger
 }
 
 // Logger returns a new [slog.Logger] backed by the shared logger.

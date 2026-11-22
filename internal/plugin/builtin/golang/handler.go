@@ -4,17 +4,12 @@ import (
 	"context"
 
 	"github.com/skhome/goship/api/plugin/protocol"
-	"github.com/skhome/goship/internal/plugin"
 )
+
+const Name = "go"
 
 type Plugin struct {
 	workspacePath string
-}
-
-func init() {
-	if err := plugin.Register("go", NewPluginHandler()); err != nil {
-		panic(err)
-	}
 }
 
 // NewPluginHandler creates a new protocol.Handler for the Go plugin.

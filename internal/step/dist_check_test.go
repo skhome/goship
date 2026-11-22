@@ -104,7 +104,7 @@ func TestDistCheckStep(t *testing.T) {
 			// prepare environment
 			cfg := &config.Config{DistDir: tt.distDir}
 			settings := cli.New(cli.WithFilesystem(fs), cli.WithWorkspaceDir(workspaceDir), cli.WithConfig(cfg))
-			settings.InitializeLogging(new(bytes.Buffer))
+			require.NoError(t, settings.Initialize(new(bytes.Buffer)))
 
 			// create check step
 			s := step.NewDistCheckStep(settings, nil)
