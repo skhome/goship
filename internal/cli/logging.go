@@ -9,29 +9,15 @@ import (
 	"charm.land/log/v2"
 )
 
-type LogLevelType log.Level
-
-func (l *LogLevelType) String() string {
-	return log.Level(*l).String()
-}
-
-func (l *LogLevelType) Set(v string) error {
-	lvl, err := log.ParseLevel(v)
-	if err != nil {
-		return err
-	}
-	*l = LogLevelType(lvl)
-	return nil
-}
-
-func (l *LogLevelType) Type() string {
-	return "level"
-}
-
-// initializeLogging creates the underlying logger, configured with the current LogLevel.
+// initializeLogging creates the underlying logger, configured with the
+// current verbosity: debug when verbose is set, info otherwise.
 func (s *EnvSettings) initializeLogging(w io.Writer) {
 	logger := log.New(w)
-	logger.SetLevel(log.Level(s.logLevel))
+	level := log.InfoLevel
+	if s.verbose {
+		level = log.DebugLevel
+	}
+	logger.SetLevel(level)
 	logger.SetReportTimestamp(false)
 	logger.SetReportCaller(false)
 	logger.SetStyles(styles())

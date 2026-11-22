@@ -24,8 +24,8 @@ type EnvSettings struct {
 
 	pluginRegistry plugin.BuiltInPluginRegistry
 
-	logLevel LogLevelType
-	logger   *log.Logger
+	verbose bool
+	logger  *log.Logger
 
 	initOnce sync.Once
 	initErr  error
@@ -60,7 +60,6 @@ func WithWorkspaceDir(path string) EnvOption {
 // New initializes and returns new environment settings.
 func New(opts ...EnvOption) *EnvSettings {
 	env := &EnvSettings{
-		logLevel:     LogLevelType(log.InfoLevel),
 		configFile:   os.Getenv("GOSHIP_CONFIG_FILE"),
 		workspaceDir: os.Getenv("GOSHIP_WORKSPACE_DIR"),
 		fs:           afero.NewOsFs(),
@@ -83,7 +82,7 @@ func New(opts ...EnvOption) *EnvSettings {
 func (s *EnvSettings) AddFlags(fs *pflag.FlagSet) {
 	fs.StringVarP(&s.configFile, "config", "f", s.configFile, "Load configuration from file")
 	fs.StringVar(&s.workspaceDir, "workspace", s.workspaceDir, "Set the workspace directory")
-	fs.Var(&s.logLevel, "log-level", "Set the minimum log level (debug, info, warn, error)")
+	fs.BoolVar(&s.verbose, "verbose", s.verbose, "Enable verbose (debug) logging")
 }
 
 // Filesystem returns the filesystem configured on the environment settings.

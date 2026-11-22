@@ -1,14 +1,9 @@
 package cli
 
 import (
-	"bytes"
-	"context"
-	"log/slog"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"charm.land/log/v2"
 	"github.com/spf13/afero"
 	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
@@ -48,95 +43,6 @@ func TestNew(t *testing.T) {
 			}
 
 			test.checkResult(t, New())
-		})
-	}
-}
-
-func TestInitializeLogging(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name        string
-		logLevel    LogLevelType
-		recordLevel slog.Level
-		message     string
-		shouldLog   bool
-	}{
-		{
-			name:        "debug message is logged at debug level",
-			logLevel:    LogLevelType(log.DebugLevel),
-			recordLevel: slog.LevelDebug,
-			message:     "hello debug",
-			shouldLog:   true,
-		},
-		{
-			name:        "info message is logged at info level",
-			logLevel:    LogLevelType(log.InfoLevel),
-			recordLevel: slog.LevelInfo,
-			message:     "hello info",
-			shouldLog:   true,
-		},
-		{
-			name:        "debug message is suppressed at info level",
-			logLevel:    LogLevelType(log.InfoLevel),
-			recordLevel: slog.LevelDebug,
-			message:     "suppressed debug",
-			shouldLog:   false,
-		},
-		{
-			name:        "warn message is logged at info level",
-			logLevel:    LogLevelType(log.InfoLevel),
-			recordLevel: slog.LevelWarn,
-			message:     "hello warn",
-			shouldLog:   true,
-		},
-		{
-			name:        "info message is suppressed at warn level",
-			logLevel:    LogLevelType(log.WarnLevel),
-			recordLevel: slog.LevelInfo,
-			message:     "suppressed info",
-			shouldLog:   false,
-		},
-		{
-			name:        "warn message is logged at warn level",
-			logLevel:    LogLevelType(log.WarnLevel),
-			recordLevel: slog.LevelWarn,
-			message:     "hello warn",
-			shouldLog:   true,
-		},
-		{
-			name:        "error message is logged at error level",
-			logLevel:    LogLevelType(log.ErrorLevel),
-			recordLevel: slog.LevelError,
-			message:     "hello error",
-			shouldLog:   true,
-		},
-		{
-			name:        "warn message is suppressed at error level",
-			logLevel:    LogLevelType(log.ErrorLevel),
-			recordLevel: slog.LevelWarn,
-			message:     "suppressed warn",
-			shouldLog:   false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			env := New(WithConfig(&config.Config{}))
-			env.logLevel = tt.logLevel
-
-			buf := new(bytes.Buffer)
-			env.initializeLogging(buf)
-
-			require.NotNil(t, env.logger, "logger should be set")
-			slogLogger := env.Logger()
-			require.NotNil(t, slogLogger, "slog logger should be set")
-
-			slogLogger.Log(context.Background(), tt.recordLevel, tt.message)
-			output := buf.String()
-			assert.Equal(t, tt.shouldLog, strings.Contains(output, tt.message))
 		})
 	}
 }
