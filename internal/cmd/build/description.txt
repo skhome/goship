@@ -1,0 +1,5 @@
+Build the project
+
+Builds the project into the distribution directory. By default the
+distribution directory is kept as-is; use --clean to remove it before
+building.

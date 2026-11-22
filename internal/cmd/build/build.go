@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"log/slog"
 
@@ -9,22 +10,24 @@ import (
 
 	"github.com/skhome/goship/internal/cli"
 	"github.com/skhome/goship/internal/pipeline"
-	"github.com/skhome/goship/internal/step"
 )
 
-var (
-	description string
-	examples    string
-)
+//go:embed description.txt
+var description string
+
+//go:embed examples.txt
+var examples string
 
 type Command struct {
 	settings *cli.EnvSettings
 	log      *slog.Logger
+	clean    bool
 }
 
 func NewBuildCommand(_ string, settings *cli.EnvSettings) *cobra.Command {
 	build := &Command{
 		settings: settings,
+		clean:    false,
 	}
 
 	command := &cobra.Command{
@@ -39,6 +42,9 @@ func NewBuildCommand(_ string, settings *cli.EnvSettings) *cobra.Command {
 			return build.Run(cmd.Context())
 		},
 	}
+
+	command.Flags().BoolVar(&build.clean, "clean", build.clean, "Removes the 'dist' directory before building")
+
 	return command
 }
 
@@ -47,12 +53,8 @@ func (c *Command) Configure() {
 }
 
 func (c *Command) Run(ctx context.Context) error {
-	steps := []step.ProviderFunc{
-		step.NewCleanStep,
-	}
-
 	// create a new pipeline with all steps needed for the build
-	pl, err := pipeline.New(ctx, c.settings, steps)
+	pl, err := pipeline.NewBuildPipeline(ctx, c.settings, c.clean)
 	if err != nil {
 		return fmt.Errorf("failed to create pipeline: %w", err)
 	}

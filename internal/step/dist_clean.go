@@ -11,16 +11,19 @@ import (
 	"github.com/skhome/goship/internal/plugin"
 )
 
-// CleanStep optionally cleans the distribution directory from previous pipeline runs to ensure a clean run.
-type CleanStep struct {
+// ensure constructor implements [ProviderFunc].
+var _ ProviderFunc = NewDistCleanStep
+
+// DistCleanStep optionally cleans the distribution directory from previous pipeline runs to ensure a clean run.
+type DistCleanStep struct {
 	log     *slog.Logger
 	fs      afero.Fs
 	distDir string
 }
 
-// NewCleanStep implements [ProviderFunc].
-func NewCleanStep(settings *cli.EnvSettings, _ []plugin.Interface) Step {
-	return &CleanStep{
+// NewDistCleanStep implements [ProviderFunc].
+func NewDistCleanStep(settings *cli.EnvSettings, _ []plugin.Interface) Step {
+	return &DistCleanStep{
 		log:     settings.Logger(),
 		fs:      settings.Filesystem(),
 		distDir: resolveDistDir(settings.Workspace(), settings.Config().DistDir),
@@ -36,7 +39,7 @@ func resolveDistDir(workspaceDir, distDir string) string {
 }
 
 // Execute removes the distribution directory if it exists, ensuring a clean state for the next pipeline run.
-func (s *CleanStep) Execute(ctx context.Context) error {
+func (s *DistCleanStep) Execute(ctx context.Context) error {
 	// check if the context has been canceled or timed out before proceeding
 	if err := ctx.Err(); err != nil {
 		return err

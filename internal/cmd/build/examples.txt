@@ -1,0 +1,5 @@
+# build the project
+goship build
+
+# build but remove the distribution directory first
+goship build --clean

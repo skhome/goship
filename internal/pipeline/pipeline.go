@@ -16,6 +16,23 @@ type Pipeline struct {
 	settings *cli.EnvSettings
 }
 
+// NewBuildPipeline creates the standard build pipeline.
+// When clean is true, a distribution clean step is prepended so artifacts from prior runs are removed first.
+func NewBuildPipeline(ctx context.Context, settings *cli.EnvSettings, clean bool) (*Pipeline, error) {
+	steps := make([]step.ProviderFunc, 0, 5)
+	if clean {
+		steps = append(steps, step.NewDistCleanStep)
+	}
+	steps = append(steps,
+		step.NewCheckWorkspaceStep,
+		step.NewDistCheckStep,
+		step.NewDetectVersionStep,
+		step.NewMetadataStep,
+		step.NewBuildStep,
+	)
+	return New(ctx, settings, steps)
+}
+
 // New creates a new pipeline with the given plugin configurations.
 func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.ProviderFunc) (*Pipeline, error) {
 	pipeline := new(Pipeline)

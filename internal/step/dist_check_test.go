@@ -14,19 +14,22 @@ import (
 	"github.com/skhome/goship/internal/step"
 )
 
-func TestExecute(t *testing.T) {
+func TestDistCheckStep(t *testing.T) {
 	workspaceDir, err := filepath.Abs("/path/to/workspace")
 	require.NoError(t, err)
 
-	checkDistDirRemoved := func(t *testing.T, fs afero.Fs) {
-		exists, err := afero.Exists(fs, filepath.Join(workspaceDir, "dist", "sub", "artifact"))
+	distDir := filepath.Join(workspaceDir, "dist")
+
+	checkDirExists := func(t *testing.T, fs afero.Fs) {
+		info, err := fs.Stat(distDir)
 		require.NoError(t, err)
-		require.False(t, exists)
+		require.True(t, info.IsDir())
 	}
-	checkDistDirPristine := func(t *testing.T, fs afero.Fs) {
-		exists, err := afero.Exists(fs, filepath.Join(workspaceDir, "dist", "sub", "artifact"))
+
+	checkDirEmpty := func(t *testing.T, fs afero.Fs) {
+		entries, err := afero.ReadDir(fs, distDir)
 		require.NoError(t, err)
-		require.True(t, exists)
+		require.Empty(t, entries)
 	}
 
 	tests := []struct {
@@ -38,20 +41,36 @@ func TestExecute(t *testing.T) {
 		checkResult func(t *testing.T, fs afero.Fs)
 	}{
 		{
-			name:        "removes existing relative dist directory",
+			name:        "creates missing relative distribution directory",
 			distDir:     "dist",
-			files:       map[string]string{"dist/sub/artifact": "data"},
-			checkResult: checkDistDirRemoved,
+			checkResult: func(t *testing.T, fs afero.Fs) { checkDirExists(t, fs) },
 		},
 		{
-			name:        "removes existing absolute dist directory",
-			distDir:     filepath.Join(workspaceDir, "dist"),
-			files:       map[string]string{"dist/sub/artifact": "data"},
-			checkResult: checkDistDirRemoved,
+			name:        "creates missing absolute distribution directory",
+			distDir:     distDir,
+			checkResult: func(t *testing.T, fs afero.Fs) { checkDirExists(t, fs) },
 		},
 		{
-			name:    "non-existent dist directory is a no-op",
+			name:        "accepts existing empty distribution directory",
+			distDir:     "dist",
+			checkResult: func(t *testing.T, fs afero.Fs) { checkDirExists(t, fs); checkDirEmpty(t, fs) },
+		},
+		{
+			name:    "fails when distribution directory is not empty",
 			distDir: "dist",
+			files:   map[string]string{"dist/sub/artifact": "data"},
+			checkError: func(t *testing.T, err error) {
+				require.ErrorContains(t, err, "is not empty")
+			},
+			checkResult: checkDirExists,
+		},
+		{
+			name:    "fails when the distribution path is a file",
+			distDir: "dist",
+			files:   map[string]string{"dist": "i am a file, not a directory"},
+			checkError: func(t *testing.T, err error) {
+				require.ErrorContains(t, err, "is not a directory")
+			},
 		},
 		{
 			name:     "canceled context",
@@ -61,7 +80,7 @@ func TestExecute(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.ErrorIs(t, err, context.Canceled)
 			},
-			checkResult: checkDistDirPristine,
+			checkResult: checkDirExists,
 		},
 	}
 
@@ -87,8 +106,8 @@ func TestExecute(t *testing.T) {
 			settings := cli.New(cli.WithFilesystem(fs), cli.WithWorkspaceDir(workspaceDir), cli.WithConfig(cfg))
 			settings.InitializeLogging(new(bytes.Buffer))
 
-			// create clean step
-			s := step.NewCleanStep(settings, nil)
+			// create check step
+			s := step.NewDistCheckStep(settings, nil)
 
 			// prepare context
 			ctx := t.Context()

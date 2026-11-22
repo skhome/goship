@@ -1,0 +1,77 @@
+package step
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/spf13/afero"
+
+	"github.com/skhome/goship/internal/cli"
+	"github.com/skhome/goship/internal/plugin"
+)
+
+// ensure constructor implements [ProviderFunc].
+var _ ProviderFunc = NewDistCheckStep
+
+var (
+	// ErrDistPathNotADirectory is returned when the configured distribution path exists but is not a directory.
+	ErrDistPathNotADirectory = errors.New("distribution path is not a directory")
+	// ErrDistDirNotEmpty is returned when the distribution directory is not empty.
+	ErrDistDirNotEmpty = errors.New("distribution directory is not empty")
+)
+
+// DistCheckStep ensures the distribution directory exists and is empty, ready for the build to place artifacts in.
+type DistCheckStep struct {
+	log     *slog.Logger
+	fs      afero.Fs
+	distDir string
+}
+
+// NewDistCheckStep implements [ProviderFunc].
+func NewDistCheckStep(settings *cli.EnvSettings, _ []plugin.Interface) Step {
+	return &DistCheckStep{
+		log:     settings.Logger(),
+		fs:      settings.Filesystem(),
+		distDir: resolveDistDir(settings.Workspace(), settings.Config().DistDir),
+	}
+}
+
+// Execute creates the distribution directory if it is missing and fails if it is not an empty directory.
+func (s *DistCheckStep) Execute(ctx context.Context) error {
+	// check if the context has been canceled or timed out before proceeding
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	exists, err := afero.Exists(s.fs, s.distDir)
+	if err != nil {
+		return fmt.Errorf("failed to check distribution directory %q: %w", s.distDir, err)
+	}
+	if !exists {
+		s.log.InfoContext(ctx, "creating distribution directory", slog.String("dir", s.distDir))
+		if mkdirErr := s.fs.MkdirAll(s.distDir, 0o755); mkdirErr != nil {
+			return fmt.Errorf("failed to create distribution directory %q: %w", s.distDir, mkdirErr)
+		}
+		return nil
+	}
+
+	info, err := s.fs.Stat(s.distDir)
+	if err != nil {
+		return fmt.Errorf("failed to stat distribution path %q: %w", s.distDir, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%w: %q", ErrDistPathNotADirectory, s.distDir)
+	}
+
+	entries, err := afero.ReadDir(s.fs, s.distDir)
+	if err != nil {
+		return fmt.Errorf("failed to read distribution directory %q: %w", s.distDir, err)
+	}
+	if len(entries) > 0 {
+		return fmt.Errorf("%w: %q", ErrDistDirNotEmpty, s.distDir)
+	}
+
+	return nil
+}
