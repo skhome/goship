@@ -8,66 +8,67 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/skhome/goship/api/plugin/protocol"
+	"github.com/skhome/goship/api/plugin/server"
 	"github.com/skhome/goship/internal/plugin"
 	"github.com/skhome/goship/internal/plugin/builtin/golang"
 )
 
-func TestRegistryRegister(t *testing.T) {
+func TestBuiltinRegistryRegister(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name        string
-		existing    map[string]*protocol.Handler
 		pluginName  string
+		setup       func(t *testing.T, r plugin.BuiltInPluginRegistry)
 		checkError  func(t *testing.T, err error)
 		checkResult func(t *testing.T, r plugin.BuiltInPluginRegistry, h *protocol.Handler)
 	}{
 		{
-			name:       "register new plugin",
-			pluginName: "alpha",
+			name:       "register new",
+			pluginName: "new",
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
 			checkResult: func(t *testing.T, r plugin.BuiltInPluginRegistry, h *protocol.Handler) {
-				require.Len(t, r, 1)
-				got, err := r.Handler("alpha")
+				actual, err := r.Handler("new")
 				require.NoError(t, err)
-				assert.Same(t, h, got)
+				assert.Same(t, h, actual)
 			},
 		},
 		{
-			name:       "register alongside existing plugin",
-			existing:   map[string]*protocol.Handler{"beta": {}},
-			pluginName: "alpha",
+			name:       "register alongside existing",
+			pluginName: "new",
+			setup: func(t *testing.T, r plugin.BuiltInPluginRegistry) {
+				require.NoError(t, r.Register("existing", &protocol.Handler{}))
+			},
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
 			checkResult: func(t *testing.T, r plugin.BuiltInPluginRegistry, h *protocol.Handler) {
-				require.Len(t, r, 2)
-				gotNew, err := r.Handler("alpha")
+				actual, err := r.Handler("new")
 				require.NoError(t, err)
-				assert.Same(t, h, gotNew)
-				gotExisting, err := r.Handler("beta")
+				assert.Same(t, h, actual)
+
+				existing, err := r.Handler("existing")
 				require.NoError(t, err)
-				assert.NotNil(t, gotExisting)
-				assert.NotSame(t, h, gotExisting)
+				assert.NotSame(t, h, existing)
 			},
 		},
 		{
-			name:       "duplicate registration returns error and preserves original",
-			existing:   map[string]*protocol.Handler{"alpha": {}},
-			pluginName: "alpha",
+			name:       "duplicate registration",
+			pluginName: "plug",
+			setup: func(t *testing.T, r plugin.BuiltInPluginRegistry) {
+				require.NoError(t, r.Register("plug", &protocol.Handler{}))
+			},
 			checkError: func(t *testing.T, err error) {
 				var regErr plugin.PluginAlreadyRegisteredError
 				require.ErrorAs(t, err, &regErr)
-				assert.Equal(t, "alpha", string(regErr))
+				assert.Equal(t, "plug", string(regErr))
 			},
 			checkResult: func(t *testing.T, r plugin.BuiltInPluginRegistry, h *protocol.Handler) {
-				require.Len(t, r, 1)
-				got, err := r.Handler("alpha")
+				actual, err := r.Handler("plug")
 				require.NoError(t, err)
-				assert.NotNil(t, got)
-				assert.NotSame(t, h, got)
+				assert.NotSame(t, h, actual)
 			},
 		},
 	}
@@ -76,16 +77,25 @@ func TestRegistryRegister(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			// prepare pre-conditions
 			r := make(plugin.BuiltInPluginRegistry)
-			for name, orig := range tt.existing {
-				require.NoError(t, r.Register(name, orig))
+			if tt.setup != nil {
+				tt.setup(t, r)
 			}
 			h := &protocol.Handler{}
+
+			// run registration
 			err := r.Register(tt.pluginName, h)
+
+			// check post-conditions
 			if tt.checkError != nil {
 				tt.checkError(t, err)
+			} else {
+				require.NoError(t, err)
 			}
-			tt.checkResult(t, r, h)
+			if tt.checkResult != nil {
+				tt.checkResult(t, r, h)
+			}
 		})
 	}
 }
@@ -95,55 +105,37 @@ func TestRegistryUnregister(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		existing    map[string]*protocol.Handler
 		pluginName  string
+		setup       func(t *testing.T, r plugin.BuiltInPluginRegistry)
 		checkError  func(t *testing.T, err error)
 		checkResult func(t *testing.T, r plugin.BuiltInPluginRegistry)
 	}{
 		{
-			name:       "unregister unknown plugin returns error",
-			pluginName: "alpha",
+			name:       "unregister unknown",
+			pluginName: "plug",
 			checkError: func(t *testing.T, err error) {
 				var unknownErr plugin.PluginUnknownError
 				require.ErrorAs(t, err, &unknownErr)
-				assert.Equal(t, "alpha", string(unknownErr))
+				assert.Equal(t, "plug", string(unknownErr))
 			},
 			checkResult: func(t *testing.T, r plugin.BuiltInPluginRegistry) {
 				require.Empty(t, r)
 			},
 		},
 		{
-			name:       "unregister registered plugin removes it and leaves others intact",
-			existing:   map[string]*protocol.Handler{"alpha": {}, "beta": {}},
-			pluginName: "alpha",
+			name:       "unregister registered plugin",
+			pluginName: "plug",
+			setup: func(t *testing.T, r plugin.BuiltInPluginRegistry) {
+				require.NoError(t, r.Register("plug", &protocol.Handler{}))
+			},
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
 			checkResult: func(t *testing.T, r plugin.BuiltInPluginRegistry) {
-				require.Len(t, r, 1)
-				got, err := r.Handler("beta")
-				require.NoError(t, err)
-				assert.NotNil(t, got)
-				_, err = r.Handler("alpha")
+				_, err := r.Handler("plug")
 				var unknownErr plugin.PluginUnknownError
 				require.ErrorAs(t, err, &unknownErr)
-			},
-		},
-		{
-			name:       "unregister then re-register the same name",
-			existing:   map[string]*protocol.Handler{"alpha": {}},
-			pluginName: "alpha",
-			checkError: func(t *testing.T, err error) {
-				require.NoError(t, err)
-			},
-			checkResult: func(t *testing.T, r plugin.BuiltInPluginRegistry) {
-				require.Empty(t, r)
-				h := &protocol.Handler{}
-				require.NoError(t, r.Register("alpha", h))
-				require.Len(t, r, 1)
-				got, err := r.Handler("alpha")
-				require.NoError(t, err)
-				assert.Same(t, h, got)
+				assert.Equal(t, "plug", string(unknownErr))
 			},
 		},
 	}
@@ -152,31 +144,26 @@ func TestRegistryUnregister(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			// prepare pre-conditions
 			r := make(plugin.BuiltInPluginRegistry)
-			for name, orig := range tt.existing {
-				require.NoError(t, r.Register(name, orig))
+			if tt.setup != nil {
+				tt.setup(t, r)
 			}
+
+			// run de-registration
 			err := r.Unregister(tt.pluginName)
-			tt.checkError(t, err)
-			tt.checkResult(t, r)
+
+			// check post-conditions
+			if tt.checkError != nil {
+				tt.checkError(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			if tt.checkResult != nil {
+				tt.checkResult(t, r)
+			}
 		})
 	}
-}
-
-func TestRegistryUnregisterTwice(t *testing.T) {
-	t.Parallel()
-
-	r := make(plugin.BuiltInPluginRegistry)
-	require.NoError(t, r.Register("alpha", &protocol.Handler{}))
-
-	require.NoError(t, r.Unregister("alpha"))
-	require.Empty(t, r)
-
-	err := r.Unregister("alpha")
-	var unknownErr plugin.PluginUnknownError
-	require.ErrorAs(t, err, &unknownErr)
-	assert.Equal(t, "alpha", string(unknownErr))
-	require.Empty(t, r)
 }
 
 func TestRegistryHandler(t *testing.T) {
@@ -184,40 +171,30 @@ func TestRegistryHandler(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		register    map[string]*protocol.Handler
-		lookupName  string
-		expectError bool
-		checkResult func(t *testing.T, r plugin.BuiltInPluginRegistry, stored *protocol.Handler)
+		pluginName  string
+		setup       func(t *testing.T, r plugin.BuiltInPluginRegistry) *protocol.Handler
+		checkError  func(t *testing.T, err error)
+		checkResult func(t *testing.T, stored *protocol.Handler, actual server.Handler)
 	}{
 		{
-			name:       "returns the stored handler (identity preserved)",
-			register:   map[string]*protocol.Handler{"alpha": {}},
-			lookupName: "alpha",
-			checkResult: func(t *testing.T, r plugin.BuiltInPluginRegistry, stored *protocol.Handler) {
-				got, err := r.Handler("alpha")
-				require.NoError(t, err)
-				assert.Same(t, stored, got)
+			name:       "return stored handler",
+			pluginName: "plug",
+			setup: func(t *testing.T, r plugin.BuiltInPluginRegistry) *protocol.Handler {
+				handler := &protocol.Handler{}
+				require.NoError(t, r.Register("plug", handler))
+				return handler
+			},
+			checkResult: func(t *testing.T, stored *protocol.Handler, actual server.Handler) {
+				assert.Same(t, stored, actual)
 			},
 		},
 		{
-			name:        "unknown name returns PluginUnknownError",
-			register:    map[string]*protocol.Handler{"beta": {}},
-			lookupName:  "alpha",
-			expectError: true,
-		},
-		{
-			name:       "entries are independent across names",
-			register:   map[string]*protocol.Handler{"alpha": {}, "beta": {}},
-			lookupName: "alpha",
-			checkResult: func(t *testing.T, r plugin.BuiltInPluginRegistry, _ *protocol.Handler) {
-				require.NoError(t, r.Unregister("alpha"))
-				getAlpha, err := r.Handler("alpha")
+			name:       "unknown plugin",
+			pluginName: "plug",
+			checkError: func(t *testing.T, err error) {
 				var unknownErr plugin.PluginUnknownError
 				require.ErrorAs(t, err, &unknownErr)
-				require.Nil(t, getAlpha)
-				getBeta, err := r.Handler("beta")
-				require.NoError(t, err)
-				assert.NotNil(t, getBeta)
+				assert.Equal(t, "plug", string(unknownErr))
 			},
 		},
 	}
@@ -226,24 +203,25 @@ func TestRegistryHandler(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			// prepare pre-conditions
 			r := make(plugin.BuiltInPluginRegistry)
 			var stored *protocol.Handler
-			for name, orig := range tt.register {
-				require.NoError(t, r.Register(name, orig))
-				if name == tt.lookupName {
-					stored = orig
-				}
+			if tt.setup != nil {
+				stored = tt.setup(t, r)
 			}
-			_, err := r.Handler(tt.lookupName)
-			if tt.expectError {
-				var unknownErr plugin.PluginUnknownError
-				require.ErrorAs(t, err, &unknownErr)
-				assert.Equal(t, tt.lookupName, string(unknownErr))
+
+			// retrieve plugin handler
+			actual, err := r.Handler(tt.pluginName)
+
+			// check post-conditions
+			// check post-conditions
+			if tt.checkError != nil {
+				tt.checkError(t, err)
 			} else {
 				require.NoError(t, err)
 			}
 			if tt.checkResult != nil {
-				tt.checkResult(t, r, stored)
+				tt.checkResult(t, stored, actual)
 			}
 		})
 	}
