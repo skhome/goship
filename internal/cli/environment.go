@@ -27,6 +27,9 @@ type EnvSettings struct {
 	CurrentVersion  string
 	PreviousVersion string
 
+	Clean    bool
+	Snapshot bool
+
 	PluginRegistry plugin.BuiltInPluginRegistry
 
 	verbose bool
@@ -55,6 +58,11 @@ func (s *EnvSettings) AddFlags(fs *pflag.FlagSet) {
 	fs.StringVarP(&s.ConfigFile, "config", "f", s.ConfigFile, "Load configuration from file")
 	fs.StringVar(&s.Workspace, "workspace", s.Workspace, "Set the workspace directory")
 	fs.BoolVar(&s.verbose, "verbose", s.verbose, "Enable verbose (debug) logging")
+}
+
+func (s *EnvSettings) AddBuildFlags(fs *pflag.FlagSet) {
+	fs.BoolVar(&s.Clean, "clean", s.Clean, "Removes 'dist' directory before building")
+	fs.BoolVar(&s.Snapshot, "snapshot", s.Snapshot, "Create an unversioned snapshot build and skip all validation")
 }
 
 // Initialize performs the full initialization exactly once: it sets up the logger,

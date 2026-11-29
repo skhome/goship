@@ -74,6 +74,15 @@ func TestDetectVersionStep(t *testing.T) {
 			},
 		},
 		{
+			name: "no version available, but snapshot",
+			setup: func(settings *cli.EnvSettings, _ context.CancelFunc) {
+				settings.Snapshot = true
+			},
+			checkResult: func(t *testing.T, _ []*TestDoubleVersionProvider, context *step.PipelineContext) {
+				assert.Empty(t, context.Version.CurrentVersion)
+			},
+		},
+		{
 			name: "settings versions only",
 			setup: func(settings *cli.EnvSettings, _ context.CancelFunc) {
 				settings.CurrentVersion = "v1.1.0"

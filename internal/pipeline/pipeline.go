@@ -17,10 +17,9 @@ type Pipeline struct {
 }
 
 // NewBuildPipeline creates the standard build pipeline.
-// When clean is true, a distribution clean step is prepended so artifacts from prior runs are removed first.
-func NewBuildPipeline(ctx context.Context, settings *cli.EnvSettings, clean bool) (*Pipeline, error) {
+func NewBuildPipeline(ctx context.Context, settings *cli.EnvSettings) (*Pipeline, error) {
 	steps := make([]step.ProviderFunc, 0, 5)
-	if clean {
+	if settings.Clean {
 		steps = append(steps, step.NewDistCleanStep)
 	}
 	steps = append(steps,

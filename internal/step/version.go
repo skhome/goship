@@ -92,7 +92,7 @@ func (s *DetectVersionStep) Execute(ctx context.Context) error {
 		break
 	}
 
-	if version.CurrentVersion == "" {
+	if version.CurrentVersion == "" && !s.settings.Snapshot {
 		return ErrNoVersionDetected
 	}
 

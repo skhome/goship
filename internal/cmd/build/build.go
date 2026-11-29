@@ -21,13 +21,11 @@ var examples string
 type Command struct {
 	settings *cli.EnvSettings
 	log      *slog.Logger
-	clean    bool
 }
 
 func NewBuildCommand(_ string, settings *cli.EnvSettings) *cobra.Command {
 	build := &Command{
 		settings: settings,
-		clean:    false,
 	}
 
 	command := &cobra.Command{
@@ -43,7 +41,7 @@ func NewBuildCommand(_ string, settings *cli.EnvSettings) *cobra.Command {
 		},
 	}
 
-	command.Flags().BoolVar(&build.clean, "clean", build.clean, "Removes the 'dist' directory before building")
+	settings.AddBuildFlags(command.Flags())
 
 	return command
 }
@@ -54,7 +52,7 @@ func (c *Command) Configure() {
 
 func (c *Command) Run(ctx context.Context) error {
 	// create a new pipeline with all steps needed for the build
-	pl, err := pipeline.NewBuildPipeline(ctx, c.settings, c.clean)
+	pl, err := pipeline.NewBuildPipeline(ctx, c.settings)
 	if err != nil {
 		return fmt.Errorf("failed to create pipeline: %w", err)
 	}
