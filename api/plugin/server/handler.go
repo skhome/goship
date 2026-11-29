@@ -23,8 +23,10 @@ func (s *Server) handle(ctx context.Context, connection *jsonrpc2.Conn, request 
 	switch request.Method {
 	case protocol.MethodExit:
 		_, _, _, _ = s.handler.Handle(ctx, request.Method, request.Params)
-		err := connection.Close()
-		return nil, err
+		if err := connection.Close(); err != nil && !errors.Is(err, jsonrpc2.ErrClosed) {
+			return nil, err
+		}
+		return nil, nil
 	default:
 		result, isValidMethod, isValidParams, err := s.handler.Handle(ctx, request.Method, request.Params)
 		if !isValidMethod {

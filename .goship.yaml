@@ -2,25 +2,24 @@ version: 1
 
 plugins:
   - name: go
-
-    id: "project"
-    main: ./cmd/main.go
-    binary: goship
-    buildmode: default
-    tags:
-      - feature
-    env:
-      - "CGO_ENABLED=0"
-    goos:
-      - linux
-      - darwin
-      - windows
-    goarch:
-      - amd64
-      - arm64
-    flags:
-      - -trimpath
-    ldflags:
-      - -s -w
-    dir: dist
+  # - id: "project"
+  #   main: ./cmd/main.go
+  #   binary: goship
+  #   buildmode: default
+  #   tags:
+  #     - feature
+  #   env:
+  #     - "CGO_ENABLED=0"
+  #   goos:
+  #     - linux
+  #     - darwin
+  #     - windows
+  #   goarch:
+  #     - amd64
+  #     - arm64
+  #   flags:
+  #     - -trimpath
+  #   ldflags:
+  #     - -s -w
+  #   dir: dist
   - name: git

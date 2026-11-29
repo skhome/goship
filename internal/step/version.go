@@ -36,7 +36,7 @@ type DetectVersionStep struct {
 // NewDetectVersionStep implements [ProviderFunc].
 func NewDetectVersionStep(settings *cli.EnvSettings, plugins []any, results *PipelineContext) Step {
 	step := &DetectVersionStep{
-		log:      settings.Logger(),
+		log:      settings.Logger().With(slog.String("step", "version")),
 		settings: settings,
 		context:  results,
 	}
@@ -92,8 +92,11 @@ func (s *DetectVersionStep) Execute(ctx context.Context) error {
 		break
 	}
 
-	if version.CurrentVersion == "" && !s.settings.Snapshot {
-		return ErrNoVersionDetected
+	if version.CurrentVersion == "" {
+		if !s.settings.Snapshot {
+			return ErrNoVersionDetected
+		}
+		s.log.WarnContext(ctx, "ignoring not having a version because this is snapshot")
 	}
 
 	return nil

@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/skhome/goship/internal/cli"
 	"github.com/skhome/goship/internal/plugin"
@@ -23,7 +24,6 @@ func NewBuildPipeline(ctx context.Context, settings *cli.EnvSettings) (*Pipeline
 		steps = append(steps, step.NewDistCleanStep)
 	}
 	steps = append(steps,
-		step.NewCheckWorkspaceStep,
 		step.NewDistCheckStep,
 		step.NewDetectVersionStep,
 		step.NewMetadataStep,
@@ -44,9 +44,10 @@ func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.Pr
 	// create and connect plugins
 	for _, pc := range settings.Config.Plugins {
 		var p *plugin.Plugin
+		plogger := logger.With(slog.String("plugin", pc.Name))
 		if pc.External != nil {
 			var err error
-			p, err = plugin.NewExternalPlugin(ctx, pc.Extra, nil, pc.External.Command, pc.External.Args, logger)
+			p, err = plugin.NewExternalPlugin(ctx, pc.Extra, nil, pc.External.Command, pc.External.Args, plogger)
 			if err != nil {
 				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
@@ -55,7 +56,7 @@ func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.Pr
 			if err != nil {
 				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
-			p = plugin.NewBuiltinPlugin(ctx, pc.Extra, nil, handler, logger)
+			p = plugin.NewBuiltinPlugin(ctx, pc.Extra, nil, handler, plogger)
 		}
 		plugins = append(plugins, p)
 		pipeline.plugins = append(pipeline.plugins, p) // store lifecycle reference

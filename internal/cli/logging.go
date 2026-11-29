@@ -50,20 +50,17 @@ func styles() *log.Styles {
 	faint := func(col color.Color) lipgloss.Style {
 		return lipgloss.NewStyle().Foreground(col).Faint(true)
 	}
-	dot := func(col color.Color) lipgloss.Style {
-		return lipgloss.NewStyle().SetString("•").Foreground(col)
-	}
 
 	return &log.Styles{
-		Message:   lipgloss.NewStyle().UnsetAlign().Width(40),
+		Message:   lipgloss.NewStyle().Width(60).Bold(true),
 		Key:       faint(lipgloss.White),
 		Value:     lipgloss.NewStyle(),
 		Separator: faint(lipgloss.White),
 		Levels: map[log.Level]lipgloss.Style{
-			log.DebugLevel: dot(lipgloss.Cyan),
-			log.InfoLevel:  dot(lipgloss.BrightGreen),
-			log.WarnLevel:  dot(lipgloss.BrightYellow),
-			log.ErrorLevel: dot(lipgloss.BrightRed),
+			log.DebugLevel: lipgloss.NewStyle().SetString("   •").Foreground(lipgloss.White).Faint(true).Bold(true),
+			log.InfoLevel:  lipgloss.NewStyle().SetString(" •").Foreground(lipgloss.BrightBlue).Bold(true),
+			log.WarnLevel:  lipgloss.NewStyle().SetString(" •").Foreground(lipgloss.BrightYellow).Bold(true),
+			log.ErrorLevel: lipgloss.NewStyle().SetString(" ✕").Foreground(lipgloss.BrightRed).Bold(true),
 		},
 	}
 }

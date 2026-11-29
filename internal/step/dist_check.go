@@ -23,17 +23,19 @@ var (
 
 // DistCheckStep ensures the distribution directory exists and is empty, ready for the build to place artifacts in.
 type DistCheckStep struct {
-	log     *slog.Logger
-	fs      afero.Fs
-	distDir string
+	log      *slog.Logger
+	fs       afero.Fs
+	distDir  string
+	snapshot bool
 }
 
 // NewDistCheckStep implements [ProviderFunc].
 func NewDistCheckStep(settings *cli.EnvSettings, _ []any, _ *PipelineContext) Step {
 	return &DistCheckStep{
-		log:     settings.Logger(),
-		fs:      settings.Fs,
-		distDir: resolveDistDir(settings.Workspace, settings.Config.DistDir),
+		log:      settings.Logger().With(slog.String("step", "dist")),
+		fs:       settings.Fs,
+		snapshot: settings.Snapshot,
+		distDir:  resolveDistDir(settings.Workspace, settings.Config.DistDir),
 	}
 }
 
@@ -69,7 +71,10 @@ func (s *DistCheckStep) Execute(ctx context.Context) error {
 		return fmt.Errorf("failed to read distribution directory %q: %w", s.distDir, err)
 	}
 	if len(entries) > 0 {
-		return fmt.Errorf("%w: %q", ErrDistDirNotEmpty, s.distDir)
+		if !s.snapshot {
+			return fmt.Errorf("%w: %q", ErrDistDirNotEmpty, s.distDir)
+		}
+		s.log.WarnContext(ctx, "distribution directory is not empty")
 	}
 
 	return nil

@@ -2,9 +2,7 @@ package client
 
 import (
 	"context"
-	"fmt"
 	"io"
-	"log/slog"
 
 	"github.com/sourcegraph/jsonrpc2"
 
@@ -31,14 +29,4 @@ func (c *Client) newStreamConnection(ctx context.Context, stream io.ReadWriteClo
 	l := &debugLogger{c.log}
 	bs := jsonrpc2.NewBufferedStream(stream, jsonrpc2.VSCodeObjectCodec{})
 	return jsonrpc2.NewConn(ctx, bs, h, jsonrpc2.LogMessages(l))
-}
-
-type debugLogger struct {
-	*slog.Logger
-}
-
-var _ jsonrpc2.Logger = (*debugLogger)(nil)
-
-func (l *debugLogger) Printf(format string, v ...any) {
-	l.Debug(fmt.Sprintf(format, v...)) //nolint:sloglint // message is dynamic by design (jsonrpc2 Printf shim)
 }
