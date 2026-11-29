@@ -1,5 +1,7 @@
 package protocol
 
+import "github.com/sourcegraph/jsonrpc2"
+
 // ResponseError represents an error response from the plugin protocol.
 type ResponseError struct {
 	// Code indicates the error type that occurred.
@@ -22,8 +24,6 @@ func (e ResponseError) Error() string {
 type ErrorCode = int
 
 const (
-	// ErrorCodeUnknownProtocol is a generic error code for protocol errors.
-	ErrorCodeUnknownProtocol ErrorCode = 1
 	// ErrorCodeNotInitialized is returned when a plugin receives a request before initialization.
 	ErrorCodeNotInitialized ErrorCode = -32002
 	// ErrorCodeShutdownInProgress is returned when a plugin receives a request after shutdown.
@@ -31,6 +31,7 @@ const (
 )
 
 var (
-	ErrNotInitialized     = NewResponseError(ErrorCodeNotInitialized, "plugin not initialized", nil)
-	ErrShutdownInProgress = NewResponseError(ErrorCodeShutdownInProgress, "plugin shutdown in progress", nil)
+	ErrNotInitialized            = NewResponseError(ErrorCodeNotInitialized, "plugin not initialized", nil)
+	ErrShutdownInProgress        = NewResponseError(ErrorCodeShutdownInProgress, "plugin shutdown in progress", nil)
+	ErrVersionMethodNotSupported = NewResponseError(jsonrpc2.CodeMethodNotFound, "method "+MethodVersion+" not supoprted", nil)
 )

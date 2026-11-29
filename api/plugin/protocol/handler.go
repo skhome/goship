@@ -19,6 +19,9 @@ type (
 
 	// ExitFn handles `exit` notifications.
 	ExitFn func(ctx context.Context)
+
+	// VersionFn handles `prepare/version` messages.
+	VersionFn func(ctx context.Context, params *VersionParams) (*VersionResult, error)
 )
 
 // Handler encapsulates all message and notification handling implementations.
@@ -28,17 +31,20 @@ type Handler struct {
 	Shutdown   ShutdownFn
 	Exit       ExitFn
 
+	// --- Prepare ---
+	Version VersionFn
+
 	initialized bool
 	shutdown    bool
 	lock        sync.Mutex
 }
 
 func (h *Handler) Handle(ctx context.Context, method string, jsonParams *json.RawMessage) (result any, validMethod, validParams bool, err error) {
-	if !h.IsInitialized() && method != MethodInitialize && method != MethodExit {
-		return nil, true, true, ErrNotInitialized
-	}
 	if h.IsShutdown() && method != MethodExit {
 		return nil, true, true, ErrShutdownInProgress
+	}
+	if !h.IsInitialized() && method != MethodInitialize && method != MethodExit {
+		return nil, true, true, ErrNotInitialized
 	}
 
 	switch method {
@@ -71,6 +77,20 @@ func (h *Handler) Handle(ctx context.Context, method string, jsonParams *json.Ra
 		if h.Exit != nil {
 			h.Exit(ctx)
 		}
+
+	// --- Prepare ---
+
+	case MethodVersion:
+		validMethod = true
+		var params VersionParams
+		if err = json.Unmarshal(*jsonParams, &params); err == nil {
+			validParams = true
+			if h.Version == nil {
+				err = ErrVersionMethodNotSupported
+			} else {
+				result, err = h.Version(ctx, &params)
+			}
+		}
 	}
 
 	return result, validMethod, validParams, err
@@ -102,7 +122,10 @@ func (h *Handler) SetShutdown(shutdown bool) {
 	h.lock.Unlock()
 }
 
-func (h *Handler) CreatePluginCapabilities() *PluginCapabilities {
-	capabilities := new(PluginCapabilities)
+func (h *Handler) CreatePluginCapabilities() PluginCapabilities {
+	var capabilities PluginCapabilities
+	if h.Version != nil {
+		capabilities.VersionProvider = &VersionProvider{}
+	}
 	return capabilities
 }

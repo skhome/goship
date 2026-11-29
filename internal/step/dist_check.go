@@ -30,7 +30,7 @@ type DistCheckStep struct {
 }
 
 // NewDistCheckStep implements [ProviderFunc].
-func NewDistCheckStep(settings *cli.EnvSettings, _ []plugin.Interface) Step {
+func NewDistCheckStep(settings cli.Settings, _ []plugin.Interface, _ *PipelineContext) Step {
 	return &DistCheckStep{
 		log:     settings.Logger(),
 		fs:      settings.Filesystem(),

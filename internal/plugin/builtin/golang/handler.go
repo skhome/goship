@@ -25,10 +25,7 @@ func NewPluginHandler() *protocol.Handler {
 }
 
 // Initialize handles the `initialize` message for the plugin.
-func (p *Plugin) Initialize(
-	_ context.Context,
-	params *protocol.InitializeParams,
-) (*protocol.InitializeResult, error) {
+func (p *Plugin) Initialize(_ context.Context, params *protocol.InitializeParams) (*protocol.InitializeResult, error) {
 	p.workspacePath = params.WorkspacePath
 
 	return &protocol.InitializeResult{

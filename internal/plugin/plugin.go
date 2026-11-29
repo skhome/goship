@@ -12,11 +12,25 @@ import (
 	"github.com/skhome/goship/internal/plugin/client"
 )
 
-var ErrPluginAlreadyClosed = errors.New("plugin already closed")
+var (
+	ErrPluginAlreadyClosed  = errors.New("plugin already closed")
+	ErrPluginNotInitialized = errors.New("plugin not initialized")
+	ErrPluginShutdown       = errors.New("plugin already shut down")
+)
 
 type Interface interface {
 	// Initialize sends the `initialize` request to the plugin.
 	Initialize(ctx context.Context, settings Settings) error
+	// Name returns the name of the plugin
+	// Must only be called after plugin has been initialized.
+	Name() string
+	// IsVersionProvider returns wether this plugin provides version control system metadata about the current workspace.
+	// Must only be called after plugin has been initialized.
+	IsVersionProvider() bool
+	// Version sends the `prepare/version` request to the plugin to collect version information about the workspace.
+	// Must only be called after the plugin has been initialized and reports the VersionProvider capability
+	// (see [Interface.IsVersionProvider]).
+	Version(ctx context.Context) (*protocol.VersionResult, error)
 	// Shutdown asks the plugin to shut down by calling its `shutdown` method.
 	Shutdown(ctx context.Context)
 	// Exit asks the plugin to exit its process by sending the `exit` notification.
@@ -70,7 +84,7 @@ func (p *Plugin) IsShutdown() bool {
 	return p.isShutdown
 }
 
-// Initialize sends the `initialize` request to the plugin.
+// Initialize implements [Interface.Initialize].
 func (p *Plugin) Initialize(ctx context.Context, settings Settings) error {
 	if p.isInitialized || p.isShutdown || p.isClosed {
 		return nil
@@ -97,7 +111,44 @@ func (p *Plugin) Initialize(ctx context.Context, settings Settings) error {
 	return nil
 }
 
-// Shutdown asks the plugin to shut down by calling its `shutdown` method.
+// Name implements [Interface.Name].
+func (p *Plugin) Name() string {
+	if !p.isInitialized || p.isShutdown || p.isClosed || p.info == nil {
+		return "unknown"
+	}
+	return p.info.Name
+}
+
+// IsVersionProvider implements [Interface.IsVersionProvider].
+func (p *Plugin) IsVersionProvider() bool {
+	if !p.isInitialized || p.isShutdown || p.isClosed {
+		return false
+	}
+	return p.capabilities.VersionProvider != nil
+}
+
+// Version implements [Interface.Version].
+func (p *Plugin) Version(ctx context.Context) (*protocol.VersionResult, error) {
+	if p.isShutdown {
+		return nil, ErrPluginShutdown
+	}
+	if p.isClosed {
+		return nil, ErrPluginAlreadyClosed
+	}
+	if !p.isInitialized {
+		return nil, ErrPluginNotInitialized
+	}
+
+	params := new(protocol.VersionParams)
+	var result protocol.VersionResult
+	if err := p.client.Call(ctx, protocol.MethodVersion, params, &result); err != nil {
+		return nil, err
+	}
+
+	return &result, nil
+}
+
+// Shutdown implements [Interface.Shutdown].
 func (p *Plugin) Shutdown(ctx context.Context) {
 	if !p.isInitialized || p.isShutdown || p.isClosed {
 		return
@@ -112,7 +163,7 @@ func (p *Plugin) Shutdown(ctx context.Context) {
 	p.isShutdown = true
 }
 
-// Exit asks the plugin to exit its process by sending the `exit` notification.
+// Exit implements [Interface.Exit].
 func (p *Plugin) Exit(ctx context.Context) {
 	if p.isClosed {
 		return
@@ -125,7 +176,7 @@ func (p *Plugin) Exit(ctx context.Context) {
 	}
 }
 
-// Close closes the plugin client and calls the onClose function if it is set.
+// Close implements [Interface.Close].
 func (p *Plugin) Close() error {
 	if p.isClosed {
 		return ErrPluginAlreadyClosed

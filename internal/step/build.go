@@ -17,7 +17,7 @@ type BuildStep struct {
 }
 
 // NewBuildStep implements [ProviderFunc].
-func NewBuildStep(settings *cli.EnvSettings, _ []plugin.Interface) Step {
+func NewBuildStep(settings cli.Settings, _ []plugin.Interface, _ *PipelineContext) Step {
 	return &BuildStep{
 		log: settings.Logger(),
 	}

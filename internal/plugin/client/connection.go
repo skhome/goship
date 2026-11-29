@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 
@@ -39,5 +40,5 @@ type debugLogger struct {
 var _ jsonrpc2.Logger = (*debugLogger)(nil)
 
 func (l *debugLogger) Printf(format string, v ...any) {
-	l.Debug(format, v...)
+	l.Debug(fmt.Sprintf(format, v...)) //nolint:sloglint // message is dynamic by design (jsonrpc2 Printf shim)
 }

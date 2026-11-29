@@ -88,7 +88,7 @@ func TestDistCleanStep(t *testing.T) {
 			require.NoError(t, settings.Initialize(new(bytes.Buffer)))
 
 			// create clean step
-			s := step.NewDistCleanStep(settings, nil)
+			s := step.NewDistCleanStep(settings, nil, step.NewPipelineContext())
 
 			// prepare context
 			ctx := t.Context()

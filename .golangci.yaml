@@ -12,7 +12,6 @@ linters:
     - canonicalheader
     - containedctx
     - copyloopvar
-    - decorder
     - depguard
     - dogsled
     - dupword
@@ -28,14 +27,12 @@ linters:
     - forcetypeassert
     - funcorder
     - gocheckcompilerdirectives
-    - gochecksumtype
     - gocritic
     - godoclint
     - godot
-    - gomodguard_v2
     - goprintffuncname
     - gosmopolitan
-    - grouper
+    - govet
     - iface
     - importas
     - inamedparam
@@ -53,20 +50,17 @@ linters:
     - nosprintfhostport
     - perfsprint
     - predeclared
-    - protogetter
     - reassign
     - revive
-    - rowserrcheck
     - sloglint
-    - spancheck
-    - sqlclosecheck
     - staticcheck
     - tagalign
     - tagliatelle
     - testableexamples
+    - testifylint
     - unconvert
     - unparam
-    - unqueryvet
+    - unused
     - usestdlibvars
     - usetesting
     - wastedassign
@@ -84,6 +78,7 @@ linters:
     - ginkgolinter
     - gochecknoglobals
     - gochecknoinits
+    - gochecksumtype
     - gocognit
     - goconst
     - gocyclo
@@ -107,10 +102,14 @@ linters:
     - paralleltest
     - prealloc
     - promlinter
+    - protogetter
     - recvcheck
-    - testifylint
+    - rowserrcheck
+    - spancheck
+    - sqlclosecheck
     - testpackage
     - tparallel
+    - unqueryvet
     - varnamelen
     - wrapcheck
     - wsl_v5
@@ -150,6 +149,10 @@ linters:
         - fieldalignment
     misspell:
       locale: US
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
     revive:
       enable-default-rules: true
       directives:
@@ -165,7 +168,9 @@ linters:
     sloglint:
       context: scope
       msg-style: lowercased
+      key-naming-case: camel
       attr-only: true
+      static-msg: true
   exclusions:
     generated: lax
     presets:
@@ -179,9 +184,7 @@ linters:
 formatters:
   enable:
     - gci
-    - gofmt
     - gofumpt
-    - goimports
     - golines
   settings:
     gci:
@@ -195,9 +198,14 @@ formatters:
         group-params: true
         clothe-returns: true
         balance-calls: true
-    goimports:
-      local-prefixes:
-        - github.com/skhome
     golines:
       max-len: 200
       tab-len: 4
+
+output:
+  formats:
+    text:
+      print-linter-name: true
+      print-issued-lines: true
+      colors: true
+  show-stats: true

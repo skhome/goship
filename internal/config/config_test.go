@@ -126,8 +126,8 @@ func TestValidate(t *testing.T) {
 			},
 			checkError: func(t *testing.T, err error) {
 				require.Error(t, err)
-				assert.ErrorContains(t, err, "plugins[0].name: required")
-				assert.ErrorContains(t, err, "plugins[0].external.command: required")
+				require.ErrorContains(t, err, "plugins[0].name: required")
+				require.ErrorContains(t, err, "plugins[0].external.command: required")
 			},
 		},
 		{

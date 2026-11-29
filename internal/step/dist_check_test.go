@@ -107,7 +107,7 @@ func TestDistCheckStep(t *testing.T) {
 			require.NoError(t, settings.Initialize(new(bytes.Buffer)))
 
 			// create check step
-			s := step.NewDistCheckStep(settings, nil)
+			s := step.NewDistCheckStep(settings, nil, step.NewPipelineContext())
 
 			// prepare context
 			ctx := t.Context()

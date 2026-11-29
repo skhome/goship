@@ -2,6 +2,7 @@ package cli
 
 import (
 	"io"
+	"log/slog"
 	"os"
 	"sync"
 
@@ -11,8 +12,31 @@ import (
 
 	"github.com/skhome/goship/internal/config"
 	"github.com/skhome/goship/internal/plugin"
+	"github.com/skhome/goship/internal/plugin/builtin/git"
 	"github.com/skhome/goship/internal/plugin/builtin/golang"
 )
+
+// Settings provides the environment, configuration, and run parameters that a
+// pipeline or step needs to operate.
+type Settings interface {
+	// Workspace returns the workspace directory.
+	// All relative paths given are in relation to this directory.
+	Workspace() string
+	// Filesystem returns the filesystem on which paths are resolved.
+	Filesystem() afero.Fs
+	// Config returns the parsed and initialized configuration.
+	Config() *config.Config
+	// PluginRegistry returns the initialized registry of built-in plugin handlers.
+	PluginRegistry() plugin.BuiltInPluginRegistry
+	// CurrentVersion returns the user-specified current version (GOSHIP_CURRENT_VERSION), if set.
+	CurrentVersion() string
+	// PreviousVersion returns the user-specified previous version (GOSHIP_PREVIOUS_VERSION), if set.
+	PreviousVersion() string
+	// IsVerbose reports whether verbose (debug) logging is enabled.
+	IsVerbose() bool
+	// Logger returns a new *slog.Logger backed by the shared logger.
+	Logger() *slog.Logger
+}
 
 // EnvSettings describes all of the environment settings gathered from environment properties and command line flags.
 type EnvSettings struct {
@@ -22,6 +46,9 @@ type EnvSettings struct {
 	configFile string
 	config     *config.Config
 
+	currentVersion  string
+	previousVersion string
+
 	pluginRegistry plugin.BuiltInPluginRegistry
 
 	verbose bool
@@ -30,6 +57,9 @@ type EnvSettings struct {
 	initOnce sync.Once
 	initErr  error
 }
+
+// verify EnvSettings implement [Settings].
+var _ Settings = (*EnvSettings)(nil)
 
 type EnvOption func(*EnvSettings)
 
@@ -60,9 +90,12 @@ func WithWorkspaceDir(path string) EnvOption {
 // New initializes and returns new environment settings.
 func New(opts ...EnvOption) *EnvSettings {
 	env := &EnvSettings{
-		configFile:   os.Getenv("GOSHIP_CONFIG_FILE"),
-		workspaceDir: os.Getenv("GOSHIP_WORKSPACE_DIR"),
-		fs:           afero.NewOsFs(),
+		workspaceDir:    os.Getenv("GOSHIP_WORKSPACE_DIR"),
+		configFile:      os.Getenv("GOSHIP_CONFIG_FILE"),
+		currentVersion:  os.Getenv("GOSHIP_CURRENT_VERSION"),
+		previousVersion: os.Getenv("GOSHIP_PREVIOUS_VERSION"),
+
+		fs: afero.NewOsFs(),
 	}
 
 	if env.workspaceDir == "" {
@@ -126,6 +159,16 @@ func (s *EnvSettings) PluginRegistry() plugin.BuiltInPluginRegistry {
 	return s.pluginRegistry
 }
 
+// CurrentVersion returns the user-specified current version (GOSHIP_CURRENT_VERSION), if set.
+func (s *EnvSettings) CurrentVersion() string {
+	return s.currentVersion
+}
+
+// PreviousVersion returns the user-specified previous version (GOSHIP_PREVIOUS_VERSION), if set.
+func (s *EnvSettings) PreviousVersion() string {
+	return s.previousVersion
+}
+
 // initializeConfig loads and initializes the configuration from an external file,
 // unless a configuration was already provided through [WithConfig].
 func (s *EnvSettings) initializeConfig() error {
@@ -148,6 +191,9 @@ func (s *EnvSettings) initializeConfig() error {
 func (s *EnvSettings) registerBuiltinPlugins() error {
 	registry := make(plugin.BuiltInPluginRegistry)
 	if err := registry.Register(golang.Name, golang.NewPluginHandler()); err != nil {
+		return err
+	}
+	if err := registry.Register(git.Name, git.NewPluginHandler(s.fs)); err != nil {
 		return err
 	}
 	s.pluginRegistry = registry

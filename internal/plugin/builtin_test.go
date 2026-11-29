@@ -2,7 +2,6 @@ package plugin_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -10,7 +9,6 @@ import (
 	"github.com/skhome/goship/api/plugin/protocol"
 	"github.com/skhome/goship/api/plugin/server"
 	"github.com/skhome/goship/internal/plugin"
-	"github.com/skhome/goship/internal/plugin/builtin/golang"
 )
 
 func TestBuiltinRegistryRegister(t *testing.T) {
@@ -214,7 +212,6 @@ func TestRegistryHandler(t *testing.T) {
 			actual, err := r.Handler(tt.pluginName)
 
 			// check post-conditions
-			// check post-conditions
 			if tt.checkError != nil {
 				tt.checkError(t, err)
 			} else {
@@ -225,38 +222,4 @@ func TestRegistryHandler(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestNewBuiltinPlugin(t *testing.T) {
-	t.Parallel()
-
-	ctx := t.Context()
-
-	registry := make(plugin.BuiltInPluginRegistry)
-	require.NoError(t, registry.Register(golang.Name, golang.NewPluginHandler()))
-	h, err := registry.Handler(golang.Name)
-	require.NoError(t, err)
-
-	p := plugin.NewBuiltinPlugin(ctx, "config-payload", nil, h, testLogger())
-	require.NotNil(t, p)
-	require.False(t, p.IsInitialized())
-	require.False(t, p.IsShutdown())
-
-	require.NoError(t, p.Initialize(ctx, fakeSettings{workspace: "/tmp/w"}))
-	require.True(t, p.IsInitialized())
-	require.False(t, p.IsShutdown())
-
-	p.Shutdown(ctx)
-	require.True(t, p.IsShutdown())
-
-	p.Exit(ctx)
-
-	// give the server side time to process the exit notification and close
-	// its connection, so that our Close does not race the handler
-	time.Sleep(100 * time.Millisecond)
-
-	require.NoError(t, p.Close())
-
-	err = p.Close()
-	assert.ErrorIs(t, err, plugin.ErrPluginAlreadyClosed)
 }

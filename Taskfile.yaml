@@ -55,6 +55,7 @@ tasks:
   test:coverage:
     desc: run all tests with coverage
     cmds:
+      - mkdir -p dist
       - go tool gotestsum --format pkgname --format-hide-empty-pkg -- -coverprofile=dist/coverage.out -coverpkg=github.com/skhome/goship/... ./...
 
   test:coverage:html:

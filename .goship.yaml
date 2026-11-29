@@ -2,7 +2,6 @@ version: 1
 
 plugins:
   - name: go
-    path: ./dist/plugin/go
 
     id: "project"
     main: ./cmd/main.go
@@ -24,3 +23,4 @@ plugins:
     ldflags:
       - -s -w
     dir: dist
+  - name: git

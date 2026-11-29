@@ -18,10 +18,6 @@ import (
 
 var errCall = errors.New("call failed")
 
-func testLogger() *slog.Logger {
-	return slog.New(slog.DiscardHandler)
-}
-
 type fakeSettings struct {
 	workspace string
 	verbose   bool
@@ -190,7 +186,7 @@ func TestPluginInitialize(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
 			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, config, nil, testLogger())
+			p := plugin.New(c, config, nil, slog.New(slog.DiscardHandler))
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -289,7 +285,7 @@ func TestPluginShutdown(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
 			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, config, nil, testLogger())
+			p := plugin.New(c, config, nil, slog.New(slog.DiscardHandler))
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -371,7 +367,7 @@ func TestPluginExit(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
 			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, config, nil, testLogger())
+			p := plugin.New(c, config, nil, slog.New(slog.DiscardHandler))
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -525,7 +521,7 @@ func TestPluginClose(t *testing.T) {
 					return tt.onClose()
 				}
 			}
-			p := plugin.New(c, nil, onClose, testLogger())
+			p := plugin.New(c, nil, onClose, slog.New(slog.DiscardHandler))
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -534,6 +530,240 @@ func TestPluginClose(t *testing.T) {
 				tt.checkError(t, err)
 			}
 			tt.checkResult(t, p, conn, onCloseCalls)
+		})
+	}
+}
+
+func TestPluginVersion(t *testing.T) {
+	t.Parallel()
+	workspacePath := "/path/to/workspace"
+	config := "foo"
+	tests := []struct {
+		name              string
+		newConn           func(t *testing.T) *TestDoubleConnection
+		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		checkError        func(t *testing.T, err error)
+		checkResult       func(t *testing.T, p *plugin.Plugin, result *protocol.VersionResult, conn *TestDoubleConnection)
+	}{
+		{
+			name: "success",
+			newConn: func(t *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CallFn: func(_ context.Context, method string, _, result any, _ ...jsonrpc2.CallOption) error {
+						if method != protocol.MethodVersion {
+							res, ok := result.(*protocol.InitializeResult)
+							require.True(t, ok)
+							res.PluginInfo = &protocol.PluginInfo{Name: "test-plugin", Version: "1.2.3"}
+							return nil
+						}
+						res, ok := result.(*protocol.VersionResult)
+						require.True(t, ok)
+						res.CurrentVersion = "1.2.3"
+						res.Dirty = true
+						return nil
+					},
+				}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
+			},
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
+				assert.Equal(t, "1.2.3", result.CurrentVersion)
+				assert.True(t, result.Dirty)
+				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodVersion}, conn.LifecycleCalls)
+				assert.IsType(t, &protocol.VersionParams{}, conn.LastParams)
+			},
+		},
+		{
+			name: "call failure",
+			newConn: func(t *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CallFn: func(_ context.Context, method string, _, result any, _ ...jsonrpc2.CallOption) error {
+						if method == protocol.MethodVersion {
+							return errCall
+						}
+						res, ok := result.(*protocol.InitializeResult)
+						require.True(t, ok)
+						res.PluginInfo = &protocol.PluginInfo{Name: "test-plugin", Version: "1.2.3"}
+						return nil
+					},
+				}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
+			},
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, errCall)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, result *protocol.VersionResult, _ *TestDoubleConnection) {
+				assert.Nil(t, result)
+			},
+		},
+		{
+			name:    "uninitialized",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, plugin.ErrPluginNotInitialized)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
+				assert.Nil(t, result)
+				assert.Empty(t, conn.LifecycleCalls)
+			},
+		},
+		{
+			name:    "after shutdown",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
+				p.Shutdown(t.Context())
+			},
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, plugin.ErrPluginShutdown)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
+				assert.Nil(t, result)
+				assert.NotContains(t, conn.LifecycleCalls, "call/"+protocol.MethodVersion)
+			},
+		},
+		{
+			name:    "after close",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Close())
+			},
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, plugin.ErrPluginAlreadyClosed)
+			},
+			checkResult: func(t *testing.T, _ *plugin.Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
+				assert.Nil(t, result)
+				assert.NotContains(t, conn.LifecycleCalls, "call/"+protocol.MethodVersion)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			conn := tt.newConn(t)
+			c := client.NewClient(nil, client.WithConnection(conn))
+			p := plugin.New(c, config, nil, slog.New(slog.DiscardHandler))
+
+			if tt.setupPrecondition != nil {
+				tt.setupPrecondition(t, p)
+			}
+
+			result, err := p.Version(t.Context())
+			if tt.checkError != nil {
+				tt.checkError(t, err)
+			}
+			if tt.checkResult != nil {
+				tt.checkResult(t, p, result, conn)
+			}
+		})
+	}
+}
+
+func TestPluginIsVersionProvider(t *testing.T) {
+	t.Parallel()
+	workspacePath := "/path/to/workspace"
+	config := "foo"
+	tests := []struct {
+		name              string
+		newConn           func(t *testing.T) *TestDoubleConnection
+		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		checkResult       func(t *testing.T, isVersionProvider bool)
+	}{
+		{
+			name:    "uninitialized",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			checkResult: func(t *testing.T, isVersionProvider bool) {
+				assert.False(t, isVersionProvider)
+			},
+		},
+		{
+			name: "version provider capability",
+			newConn: func(t *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CallFn: func(_ context.Context, _ string, _, result any, _ ...jsonrpc2.CallOption) error {
+						res, ok := result.(*protocol.InitializeResult)
+						require.True(t, ok)
+						res.PluginInfo = &protocol.PluginInfo{Name: "test-plugin", Version: "1.2.3"}
+						res.Capabilities = protocol.PluginCapabilities{
+							VersionProvider: &protocol.VersionProvider{ProvidesVersionControlData: true},
+						}
+						return nil
+					},
+				}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
+			},
+			checkResult: func(t *testing.T, isVersionProvider bool) {
+				assert.True(t, isVersionProvider)
+			},
+		},
+		{
+			name: "no version provider capability",
+			newConn: func(t *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CallFn: func(_ context.Context, _ string, _, result any, _ ...jsonrpc2.CallOption) error {
+						res, ok := result.(*protocol.InitializeResult)
+						require.True(t, ok)
+						res.PluginInfo = &protocol.PluginInfo{Name: "test-plugin", Version: "1.2.3"}
+						res.Capabilities = protocol.PluginCapabilities{BuildProvider: true}
+						return nil
+					},
+				}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
+			},
+			checkResult: func(t *testing.T, isVersionProvider bool) {
+				assert.False(t, isVersionProvider)
+			},
+		},
+		{
+			name:    "after shutdown",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), fakeSettings{workspace: workspacePath}))
+				p.Shutdown(t.Context())
+			},
+			checkResult: func(t *testing.T, isVersionProvider bool) {
+				assert.False(t, isVersionProvider)
+			},
+		},
+		{
+			name: "after close",
+			newConn: func(_ *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Close())
+			},
+			checkResult: func(t *testing.T, isVersionProvider bool) {
+				assert.False(t, isVersionProvider)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			conn := tt.newConn(t)
+			c := client.NewClient(nil, client.WithConnection(conn))
+			p := plugin.New(c, config, nil, slog.New(slog.DiscardHandler))
+
+			if tt.setupPrecondition != nil {
+				tt.setupPrecondition(t, p)
+			}
+
+			tt.checkResult(t, p.IsVersionProvider())
 		})
 	}
 }

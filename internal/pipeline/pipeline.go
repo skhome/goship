@@ -12,12 +12,13 @@ import (
 type Pipeline struct {
 	plugins  []plugin.Interface
 	steps    []step.Step
-	settings *cli.EnvSettings
+	settings cli.Settings
+	ctx      *step.PipelineContext
 }
 
 // NewBuildPipeline creates the standard build pipeline.
 // When clean is true, a distribution clean step is prepended so artifacts from prior runs are removed first.
-func NewBuildPipeline(ctx context.Context, settings *cli.EnvSettings, clean bool) (*Pipeline, error) {
+func NewBuildPipeline(ctx context.Context, settings cli.Settings, clean bool) (*Pipeline, error) {
 	steps := make([]step.ProviderFunc, 0, 5)
 	if clean {
 		steps = append(steps, step.NewDistCleanStep)
@@ -33,9 +34,10 @@ func NewBuildPipeline(ctx context.Context, settings *cli.EnvSettings, clean bool
 }
 
 // New creates a new pipeline with the given plugin configurations.
-func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.ProviderFunc) (*Pipeline, error) {
+func New(ctx context.Context, settings cli.Settings, stepProviders []step.ProviderFunc) (*Pipeline, error) {
 	pipeline := new(Pipeline)
 	pipeline.settings = settings
+	pipeline.ctx = step.NewPipelineContext()
 
 	logger := settings.Logger()
 
@@ -60,10 +62,15 @@ func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.Pr
 
 	// create pipeline steps
 	for _, provider := range stepProviders {
-		pipeline.steps = append(pipeline.steps, provider(settings, pipeline.plugins))
+		pipeline.steps = append(pipeline.steps, provider(settings, pipeline.plugins, pipeline.ctx))
 	}
 
 	return pipeline, nil
+}
+
+// PipelineContext returns the shared context passed into all pipeline steps.
+func (p *Pipeline) PipelineContext() *step.PipelineContext {
+	return p.ctx
 }
 
 // Initialize sends the `initialize` request to all plugins in the pipeline.

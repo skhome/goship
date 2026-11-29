@@ -19,9 +19,10 @@ package protocol
 // The `initialize` request may only be sent once.
 const MethodInitialize string = "initialize"
 
+// InitializeParams contains the parameters for the initialize request.
 type InitializeParams struct {
 	// ProcessID is the process id of the host process that started the plugin.
-	// Is should used by the plugin to detect if the parent process has exited and if so, exit itself.
+	// It should be used by the plugin to detect if the parent process has exited and if so, exit itself.
 	ProcessID *int `json:"processId,omitempty"`
 	// HostInfo contains information about the client (host) that started the plugin.
 	HostInfo *HostInfo `json:"hostInfo,omitempty"`
@@ -34,6 +35,7 @@ type InitializeParams struct {
 	Verbose bool `json:"verbose,omitempty"`
 }
 
+// HostInfo contains information about the host that started the plugin.
 type HostInfo struct {
 	// Name is the name of the client (host) that started the plugin.
 	Name string `json:"name"`
@@ -41,6 +43,7 @@ type HostInfo struct {
 	Version *string `json:"version"`
 }
 
+// InitializeResult contains the result of the initialize request.
 type InitializeResult struct {
 	// PluginInfo contains information about the plugin.
 	PluginInfo *PluginInfo `json:"pluginInfo,omitempty"`
@@ -48,11 +51,15 @@ type InitializeResult struct {
 	Capabilities PluginCapabilities `json:"capabilities"`
 }
 
+// PluginCapabilities describes the capabilities the plugin provides to the host.
 type PluginCapabilities struct {
-	// BuildProvider indicates that the plugin can provide capabilities to compile source code into binary artifacts.
+	// VersionProvider indicates wether the plugin can collect version and version control information from the workspace.
+	VersionProvider *VersionProvider `json:"versionProvider,omitempty"`
+	// BuildProvider indicates wether the plugin can provide capabilities to compile source code into binary artifacts.
 	BuildProvider bool `json:"buildProvider,omitempty"`
 }
 
+// PluginInfo contains the name and version of the plugin.
 type PluginInfo struct {
 	// Name is the name of the plugin.
 	Name string `json:"name"`

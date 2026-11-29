@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/skhome/goship/api/plugin/protocol"
 	"github.com/skhome/goship/internal/cli"
 	"github.com/skhome/goship/internal/plugin"
 	"github.com/skhome/goship/internal/step"
@@ -21,6 +22,7 @@ type TestDoublePlugin struct {
 	InitializeFn       func(ctx context.Context, settings plugin.Settings) error
 	InitializeCalled   bool
 	InitializeSettings plugin.Settings
+	VersionFn          func(ctx context.Context) (*protocol.VersionResult, error)
 	ShutdownFn         func(ctx context.Context)
 	ExitFn             func(ctx context.Context)
 	CloseFn            func() error
@@ -37,6 +39,22 @@ func (p *TestDoublePlugin) Initialize(ctx context.Context, settings plugin.Setti
 		return p.InitializeFn(ctx, settings)
 	}
 	return nil
+}
+
+func (p *TestDoublePlugin) Name() string {
+	return "plugin"
+}
+
+func (p *TestDoublePlugin) IsVersionProvider() bool {
+	return p.VersionFn != nil
+}
+
+func (p *TestDoublePlugin) Version(ctx context.Context) (*protocol.VersionResult, error) {
+	p.LifecycleCalls = append(p.LifecycleCalls, "Version")
+	if p.VersionFn != nil {
+		return p.VersionFn(ctx)
+	}
+	return nil, nil
 }
 
 func (p *TestDoublePlugin) Shutdown(ctx context.Context) {
