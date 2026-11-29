@@ -13,30 +13,31 @@ import (
 )
 
 var (
-	ErrPluginAlreadyClosed  = errors.New("plugin already closed")
+	// ErrPluginAlreadyClosed is returned when a method is called on a plugin that has already been closed.
+	ErrPluginAlreadyClosed = errors.New("plugin already closed")
+	// ErrPluginNotInitialized is returned when a method is called before the plugin has been initialized.
 	ErrPluginNotInitialized = errors.New("plugin not initialized")
-	ErrPluginShutdown       = errors.New("plugin already shut down")
+	// ErrPluginShutdown is returned when a method is called after the plugin has been shut down.
+	ErrPluginShutdown = errors.New("plugin already shut down")
 )
 
-type Interface interface {
+// Lifecycle interface contains all plugin methods that govern the lifecycle of a plugin.
+type Lifecycle interface {
 	// Initialize sends the `initialize` request to the plugin.
 	Initialize(ctx context.Context, settings Settings) error
-	// Name returns the name of the plugin
-	// Must only be called after plugin has been initialized.
-	Name() string
-	// IsVersionProvider returns wether this plugin provides version control system metadata about the current workspace.
-	// Must only be called after plugin has been initialized.
-	IsVersionProvider() bool
-	// Version sends the `prepare/version` request to the plugin to collect version information about the workspace.
-	// Must only be called after the plugin has been initialized and reports the VersionProvider capability
-	// (see [Interface.IsVersionProvider]).
-	Version(ctx context.Context) (*protocol.VersionResult, error)
 	// Shutdown asks the plugin to shut down by calling its `shutdown` method.
 	Shutdown(ctx context.Context)
 	// Exit asks the plugin to exit its process by sending the `exit` notification.
 	Exit(ctx context.Context)
 	// Close closes the plugin client and calls the onClose function if it is set.
 	Close() error
+}
+
+// Identity interface contains the methods that identify a plugin.
+type Identity interface {
+	// Name returns the name of the plugin.
+	// Is only available after the plugin has been initialized.
+	Name() string
 }
 
 // Settings carries the host settings a plugin needs during initialization.
@@ -59,9 +60,12 @@ type Plugin struct {
 	isClosed      bool
 }
 
+// PluginCloseFunc is an on-close callback invoked when a plugin is closed,
+// e.g. to terminate an external plugin process.
 type PluginCloseFunc func() error
 
-// New creates a new Plugin.
+// New creates a new Plugin for communicating with a plugin client.
+// logger must not be nil, config and onClose may be nil.
 func New(pluginClient *client.Client, config any, onClose PluginCloseFunc, logger *slog.Logger) *Plugin {
 	return &Plugin{
 		client:        pluginClient,
@@ -84,7 +88,7 @@ func (p *Plugin) IsShutdown() bool {
 	return p.isShutdown
 }
 
-// Initialize implements [Interface.Initialize].
+// Initialize implements [Lifecycle.Initialize].
 func (p *Plugin) Initialize(ctx context.Context, settings Settings) error {
 	if p.isInitialized || p.isShutdown || p.isClosed {
 		return nil
@@ -111,7 +115,8 @@ func (p *Plugin) Initialize(ctx context.Context, settings Settings) error {
 	return nil
 }
 
-// Name implements [Interface.Name].
+// Name implements [Identity.Name].
+// When the plugin is not initialized, already shut down, closed, or did not report a name, it returns "unknown".
 func (p *Plugin) Name() string {
 	if !p.isInitialized || p.isShutdown || p.isClosed || p.info == nil {
 		return "unknown"
@@ -119,7 +124,8 @@ func (p *Plugin) Name() string {
 	return p.info.Name
 }
 
-// IsVersionProvider implements [Interface.IsVersionProvider].
+// IsVersionProvider reports whether the plugin provides version control system metadata about the current workspace.
+// It reports false when the plugin is not initialized, already shut down, or closed.
 func (p *Plugin) IsVersionProvider() bool {
 	if !p.isInitialized || p.isShutdown || p.isClosed {
 		return false
@@ -127,7 +133,8 @@ func (p *Plugin) IsVersionProvider() bool {
 	return p.capabilities.VersionProvider != nil
 }
 
-// Version implements [Interface.Version].
+// Version sends the `prepare/version` request to the plugin to collect version information about the workspace.
+// It returns [ErrPluginShutdown], [ErrPluginAlreadyClosed], or [ErrPluginNotInitialized] depending on the plugin state.
 func (p *Plugin) Version(ctx context.Context) (*protocol.VersionResult, error) {
 	if p.isShutdown {
 		return nil, ErrPluginShutdown
@@ -148,7 +155,8 @@ func (p *Plugin) Version(ctx context.Context) (*protocol.VersionResult, error) {
 	return &result, nil
 }
 
-// Shutdown implements [Interface.Shutdown].
+// Shutdown implements [Lifecycle.Shutdown].
+// It is a no-op when the plugin is not initialized, already shut down, or closed.
 func (p *Plugin) Shutdown(ctx context.Context) {
 	if !p.isInitialized || p.isShutdown || p.isClosed {
 		return
@@ -163,7 +171,8 @@ func (p *Plugin) Shutdown(ctx context.Context) {
 	p.isShutdown = true
 }
 
-// Exit implements [Interface.Exit].
+// Exit implements [Lifecycle.Exit].
+// It is a no-op when the plugin is already closed.
 func (p *Plugin) Exit(ctx context.Context) {
 	if p.isClosed {
 		return
@@ -176,7 +185,8 @@ func (p *Plugin) Exit(ctx context.Context) {
 	}
 }
 
-// Close implements [Interface.Close].
+// Close implements [Lifecycle.Close].
+// A second invocation of Close returns [ErrPluginAlreadyClosed].
 func (p *Plugin) Close() error {
 	if p.isClosed {
 		return ErrPluginAlreadyClosed

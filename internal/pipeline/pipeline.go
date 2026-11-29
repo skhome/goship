@@ -10,7 +10,7 @@ import (
 )
 
 type Pipeline struct {
-	plugins  []plugin.Interface
+	plugins  []plugin.Lifecycle
 	steps    []step.Step
 	settings cli.Settings
 	ctx      *step.PipelineContext
@@ -40,6 +40,7 @@ func New(ctx context.Context, settings cli.Settings, stepProviders []step.Provid
 	pipeline.ctx = step.NewPipelineContext()
 
 	logger := settings.Logger()
+	var plugins []any
 
 	// create and connect plugins
 	for _, pc := range settings.Config().Plugins {
@@ -57,12 +58,13 @@ func New(ctx context.Context, settings cli.Settings, stepProviders []step.Provid
 			}
 			p = plugin.NewBuiltinPlugin(ctx, pc.Extra, nil, handler, logger)
 		}
-		pipeline.plugins = append(pipeline.plugins, p)
+		plugins = append(plugins, p)
+		pipeline.plugins = append(pipeline.plugins, p) // store lifecycle reference
 	}
 
 	// create pipeline steps
 	for _, provider := range stepProviders {
-		pipeline.steps = append(pipeline.steps, provider(settings, pipeline.plugins, pipeline.ctx))
+		pipeline.steps = append(pipeline.steps, provider(settings, plugins, pipeline.ctx))
 	}
 
 	return pipeline, nil

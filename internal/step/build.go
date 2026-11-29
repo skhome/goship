@@ -5,7 +5,6 @@ import (
 	"log/slog"
 
 	"github.com/skhome/goship/internal/cli"
-	"github.com/skhome/goship/internal/plugin"
 )
 
 // ensure constructor implements [ProviderFunc].
@@ -17,7 +16,7 @@ type BuildStep struct {
 }
 
 // NewBuildStep implements [ProviderFunc].
-func NewBuildStep(settings cli.Settings, _ []plugin.Interface, _ *PipelineContext) Step {
+func NewBuildStep(settings cli.Settings, _ []any, _ *PipelineContext) Step {
 	return &BuildStep{
 		log: settings.Logger(),
 	}

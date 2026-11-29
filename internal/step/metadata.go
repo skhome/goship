@@ -5,7 +5,6 @@ import (
 	"log/slog"
 
 	"github.com/skhome/goship/internal/cli"
-	"github.com/skhome/goship/internal/plugin"
 )
 
 // ensure constructor implements [ProviderFunc].
@@ -17,7 +16,7 @@ type MetadataStep struct {
 }
 
 // NewMetadataStep implements [ProviderFunc].
-func NewMetadataStep(settings cli.Settings, _ []plugin.Interface, _ *PipelineContext) Step {
+func NewMetadataStep(settings cli.Settings, _ []any, _ *PipelineContext) Step {
 	return &MetadataStep{
 		log: settings.Logger(),
 	}

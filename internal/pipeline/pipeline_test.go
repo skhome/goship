@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/skhome/goship/api/plugin/protocol"
 	"github.com/skhome/goship/internal/cli"
 	"github.com/skhome/goship/internal/plugin"
 	"github.com/skhome/goship/internal/step"
@@ -18,20 +17,19 @@ var (
 	ErrPluginShutdownFailed   = errors.New("plugin shutdown failed")
 )
 
-type TestDoublePlugin struct {
+type TestDoubleLifecycle struct {
 	InitializeFn       func(ctx context.Context, settings plugin.Settings) error
 	InitializeCalled   bool
 	InitializeSettings plugin.Settings
-	VersionFn          func(ctx context.Context) (*protocol.VersionResult, error)
 	ShutdownFn         func(ctx context.Context)
 	ExitFn             func(ctx context.Context)
 	CloseFn            func() error
 	LifecycleCalls     []string
 }
 
-var _ plugin.Interface = (*TestDoublePlugin)(nil)
+var _ plugin.Lifecycle = (*TestDoubleLifecycle)(nil)
 
-func (p *TestDoublePlugin) Initialize(ctx context.Context, settings plugin.Settings) error {
+func (p *TestDoubleLifecycle) Initialize(ctx context.Context, settings plugin.Settings) error {
 	p.LifecycleCalls = append(p.LifecycleCalls, "Initialize")
 	p.InitializeCalled = true
 	p.InitializeSettings = settings
@@ -41,37 +39,21 @@ func (p *TestDoublePlugin) Initialize(ctx context.Context, settings plugin.Setti
 	return nil
 }
 
-func (p *TestDoublePlugin) Name() string {
-	return "plugin"
-}
-
-func (p *TestDoublePlugin) IsVersionProvider() bool {
-	return p.VersionFn != nil
-}
-
-func (p *TestDoublePlugin) Version(ctx context.Context) (*protocol.VersionResult, error) {
-	p.LifecycleCalls = append(p.LifecycleCalls, "Version")
-	if p.VersionFn != nil {
-		return p.VersionFn(ctx)
-	}
-	return nil, nil
-}
-
-func (p *TestDoublePlugin) Shutdown(ctx context.Context) {
+func (p *TestDoubleLifecycle) Shutdown(ctx context.Context) {
 	p.LifecycleCalls = append(p.LifecycleCalls, "Shutdown")
 	if p.ShutdownFn != nil {
 		p.ShutdownFn(ctx)
 	}
 }
 
-func (p *TestDoublePlugin) Exit(ctx context.Context) {
+func (p *TestDoubleLifecycle) Exit(ctx context.Context) {
 	p.LifecycleCalls = append(p.LifecycleCalls, "Exit")
 	if p.ExitFn != nil {
 		p.ExitFn(ctx)
 	}
 }
 
-func (p *TestDoublePlugin) Close() error {
+func (p *TestDoubleLifecycle) Close() error {
 	p.LifecycleCalls = append(p.LifecycleCalls, "Close")
 	if p.CloseFn != nil {
 		return p.CloseFn()
@@ -83,13 +65,13 @@ func TestInitialize(t *testing.T) {
 	settings := cli.New(cli.WithWorkspaceDir("/tmp/workspace"))
 	tests := []struct {
 		name        string
-		plugins     []*TestDoublePlugin
+		plugins     []*TestDoubleLifecycle
 		checkError  func(t *testing.T, err error)
-		checkResult func(t *testing.T, plugins []*TestDoublePlugin)
+		checkResult func(t *testing.T, plugins []*TestDoubleLifecycle)
 	}{
 		{
 			name: "single plugin success",
-			plugins: []*TestDoublePlugin{
+			plugins: []*TestDoubleLifecycle{
 				{},
 			},
 			checkError: func(t *testing.T, err error) {
@@ -98,7 +80,7 @@ func TestInitialize(t *testing.T) {
 		},
 		{
 			name: "single plugin fail",
-			plugins: []*TestDoublePlugin{
+			plugins: []*TestDoubleLifecycle{
 				{
 					InitializeFn: func(_ context.Context, _ plugin.Settings) error {
 						return ErrPluginInitializeFailed
@@ -111,7 +93,7 @@ func TestInitialize(t *testing.T) {
 		},
 		{
 			name: "multiple plugin first fail",
-			plugins: []*TestDoublePlugin{
+			plugins: []*TestDoubleLifecycle{
 				{
 					InitializeFn: func(_ context.Context, _ plugin.Settings) error {
 						return ErrPluginInitializeFailed
@@ -126,17 +108,17 @@ func TestInitialize(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.ErrorIs(t, err, ErrPluginInitializeFailed)
 			},
-			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
+			checkResult: func(t *testing.T, plugins []*TestDoubleLifecycle) {
 				require.True(t, plugins[0].InitializeCalled)
 				require.False(t, plugins[1].InitializeCalled)
 			},
 		},
 		{
 			name: "workspace",
-			plugins: []*TestDoublePlugin{
+			plugins: []*TestDoubleLifecycle{
 				{},
 			},
-			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
+			checkResult: func(t *testing.T, plugins []*TestDoubleLifecycle) {
 				require.Equal(t, settings.Workspace(), plugins[0].InitializeSettings.Workspace())
 			},
 		},
@@ -144,8 +126,8 @@ func TestInitialize(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// cast test double plugins to plugin.Interface
-			plugins := make([]plugin.Interface, len(tt.plugins))
+			// cast test double plugins to plugin.Lifecycle
+			plugins := make([]plugin.Lifecycle, len(tt.plugins))
 			for i, p := range tt.plugins {
 				plugins[i] = p
 			}
@@ -176,39 +158,39 @@ func TestShutdown(t *testing.T) {
 	settings := cli.New()
 	tests := []struct {
 		name        string
-		plugins     []*TestDoublePlugin
+		plugins     []*TestDoubleLifecycle
 		checkError  func(t *testing.T, err error)
-		checkResult func(t *testing.T, plugins []*TestDoublePlugin)
+		checkResult func(t *testing.T, plugins []*TestDoubleLifecycle)
 	}{
 		{
 			name: "single plugin",
-			plugins: []*TestDoublePlugin{
+			plugins: []*TestDoubleLifecycle{
 				{},
 			},
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
-			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
+			checkResult: func(t *testing.T, plugins []*TestDoubleLifecycle) {
 				require.Equal(t, []string{"Shutdown", "Exit", "Close"}, plugins[0].LifecycleCalls)
 			},
 		},
 		{
 			name: "multiple plugins in order",
-			plugins: []*TestDoublePlugin{
+			plugins: []*TestDoubleLifecycle{
 				{},
 				{},
 			},
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
-			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
+			checkResult: func(t *testing.T, plugins []*TestDoubleLifecycle) {
 				require.Equal(t, []string{"Shutdown", "Exit", "Close"}, plugins[0].LifecycleCalls)
 				require.Equal(t, []string{"Shutdown", "Exit", "Close"}, plugins[1].LifecycleCalls)
 			},
 		},
 		{
 			name: "close error returned",
-			plugins: []*TestDoublePlugin{
+			plugins: []*TestDoubleLifecycle{
 				{
 					CloseFn: func() error {
 						return ErrPluginShutdownFailed
@@ -219,7 +201,7 @@ func TestShutdown(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.ErrorIs(t, err, ErrPluginShutdownFailed)
 			},
-			checkResult: func(t *testing.T, plugins []*TestDoublePlugin) {
+			checkResult: func(t *testing.T, plugins []*TestDoubleLifecycle) {
 				require.Equal(t, []string{"Shutdown", "Exit", "Close"}, plugins[0].LifecycleCalls)
 				require.Equal(t, []string{"Shutdown", "Exit", "Close"}, plugins[1].LifecycleCalls)
 			},
@@ -228,8 +210,8 @@ func TestShutdown(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// cast test double plugins to plugin.Interface
-			plugins := make([]plugin.Interface, len(tt.plugins))
+			// cast test double plugins to plugin.Lifecycle
+			plugins := make([]plugin.Lifecycle, len(tt.plugins))
 			for i, p := range tt.plugins {
 				plugins[i] = p
 			}

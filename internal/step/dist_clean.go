@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/afero"
 
 	"github.com/skhome/goship/internal/cli"
-	"github.com/skhome/goship/internal/plugin"
 )
 
 // ensure constructor implements [ProviderFunc].
@@ -22,7 +21,7 @@ type DistCleanStep struct {
 }
 
 // NewDistCleanStep implements [ProviderFunc].
-func NewDistCleanStep(settings cli.Settings, _ []plugin.Interface, _ *PipelineContext) Step {
+func NewDistCleanStep(settings cli.Settings, _ []any, _ *PipelineContext) Step {
 	return &DistCleanStep{
 		log:     settings.Logger(),
 		fs:      settings.Filesystem(),

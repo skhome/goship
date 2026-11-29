@@ -17,22 +17,35 @@ var _ ProviderFunc = NewDetectVersionStep
 // ErrVersionNotDetected is returned when no version could be obtained from settings or any plugin.
 var ErrVersionNotDetected = errors.New("no version detected")
 
+type VersionProvider interface {
+	plugin.Identity
+	// IsVersionProvider returns wether this plugin provides version control system metadata about the current workspace.
+	IsVersionProvider() bool
+	// Version sends the `prepare/version` request to the plugin to collect version information about the workspace.
+	Version(ctx context.Context) (*protocol.VersionResult, error)
+}
+
 // DetectVersionStep detects the current and previous version of the project and parses them into semver format.
 type DetectVersionStep struct {
 	log      *slog.Logger
 	settings cli.Settings
-	plugins  []plugin.Interface
+	plugins  []VersionProvider
 	context  *PipelineContext
 }
 
 // NewDetectVersionStep implements [ProviderFunc].
-func NewDetectVersionStep(settings cli.Settings, plugins []plugin.Interface, results *PipelineContext) Step {
-	return &DetectVersionStep{
+func NewDetectVersionStep(settings cli.Settings, plugins []any, results *PipelineContext) Step {
+	step := &DetectVersionStep{
 		log:      settings.Logger(),
 		settings: settings,
-		plugins:  plugins,
 		context:  results,
 	}
+	for _, p := range plugins {
+		if vp, ok := p.(VersionProvider); ok {
+			step.plugins = append(step.plugins, vp)
+		}
+	}
+	return step
 }
 
 // Execute detects the current and previous version of the project into semver, preferring the values
@@ -97,7 +110,7 @@ func convertIdentity(id *protocol.Identity) *Identity {
 	}
 }
 
-func versionLogFields(p plugin.Interface, version *Version) []any {
+func versionLogFields(p VersionProvider, version *Version) []any {
 	var fields []any
 	fields = append(fields, slog.String("plugin", p.Name()))
 	if version.CurrentVersion != "" {

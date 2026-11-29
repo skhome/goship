@@ -9,7 +9,6 @@ import (
 	"github.com/spf13/afero"
 
 	"github.com/skhome/goship/internal/cli"
-	"github.com/skhome/goship/internal/plugin"
 )
 
 // ensure constructor implements [ProviderFunc].
@@ -30,7 +29,7 @@ type DistCheckStep struct {
 }
 
 // NewDistCheckStep implements [ProviderFunc].
-func NewDistCheckStep(settings cli.Settings, _ []plugin.Interface, _ *PipelineContext) Step {
+func NewDistCheckStep(settings cli.Settings, _ []any, _ *PipelineContext) Step {
 	return &DistCheckStep{
 		log:     settings.Logger(),
 		fs:      settings.Filesystem(),
