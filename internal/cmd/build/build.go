@@ -19,12 +19,12 @@ var description string
 var examples string
 
 type Command struct {
-	settings cli.Settings
+	settings *cli.EnvSettings
 	log      *slog.Logger
 	clean    bool
 }
 
-func NewBuildCommand(_ string, settings cli.Settings) *cobra.Command {
+func NewBuildCommand(_ string, settings *cli.EnvSettings) *cobra.Command {
 	build := &Command{
 		settings: settings,
 		clean:    false,

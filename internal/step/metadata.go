@@ -16,7 +16,7 @@ type MetadataStep struct {
 }
 
 // NewMetadataStep implements [ProviderFunc].
-func NewMetadataStep(settings cli.Settings, _ []any, _ *PipelineContext) Step {
+func NewMetadataStep(settings *cli.EnvSettings, _ []any, _ *PipelineContext) Step {
 	return &MetadataStep{
 		log: settings.Logger(),
 	}

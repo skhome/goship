@@ -9,6 +9,13 @@ import (
 	"charm.land/log/v2"
 )
 
+type Logger interface {
+	IsVerbose() bool
+	Logger() *slog.Logger
+}
+
+var _ Logger = (*EnvSettings)(nil)
+
 // initializeLogging creates the underlying logger, configured with the
 // current verbosity: debug when verbose is set, info otherwise.
 func (s *EnvSettings) initializeLogging(w io.Writer) {
@@ -21,18 +28,22 @@ func (s *EnvSettings) initializeLogging(w io.Writer) {
 	logger.SetReportTimestamp(false)
 	logger.SetReportCaller(false)
 	logger.SetStyles(styles())
-	s.logger = logger
+	s.log = logger
+}
+
+func (s *EnvSettings) IsVerbose() bool {
+	return s.verbose
 }
 
 // Logger returns a new [slog.Logger] backed by the shared logger.
 func (s *EnvSettings) Logger() *slog.Logger {
-	return slog.New(s.logger)
+	return slog.New(s.log)
 }
 
 // LoggerWith returns a new [slog.Logger] derived from the shared logger
 // with the given key/value fields added.
 func (s *EnvSettings) LoggerWith(keyvals ...any) *slog.Logger {
-	return slog.New(s.logger.With(keyvals...))
+	return slog.New(s.log.With(keyvals...))
 }
 
 func styles() *log.Styles {

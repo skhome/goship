@@ -12,13 +12,13 @@ import (
 type Pipeline struct {
 	plugins  []plugin.Lifecycle
 	steps    []step.Step
-	settings cli.Settings
+	settings *cli.EnvSettings
 	ctx      *step.PipelineContext
 }
 
 // NewBuildPipeline creates the standard build pipeline.
 // When clean is true, a distribution clean step is prepended so artifacts from prior runs are removed first.
-func NewBuildPipeline(ctx context.Context, settings cli.Settings, clean bool) (*Pipeline, error) {
+func NewBuildPipeline(ctx context.Context, settings *cli.EnvSettings, clean bool) (*Pipeline, error) {
 	steps := make([]step.ProviderFunc, 0, 5)
 	if clean {
 		steps = append(steps, step.NewDistCleanStep)
@@ -34,7 +34,7 @@ func NewBuildPipeline(ctx context.Context, settings cli.Settings, clean bool) (*
 }
 
 // New creates a new pipeline with the given plugin configurations.
-func New(ctx context.Context, settings cli.Settings, stepProviders []step.ProviderFunc) (*Pipeline, error) {
+func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.ProviderFunc) (*Pipeline, error) {
 	pipeline := new(Pipeline)
 	pipeline.settings = settings
 	pipeline.ctx = step.NewPipelineContext()
@@ -43,7 +43,7 @@ func New(ctx context.Context, settings cli.Settings, stepProviders []step.Provid
 	var plugins []any
 
 	// create and connect plugins
-	for _, pc := range settings.Config().Plugins {
+	for _, pc := range settings.Config.Plugins {
 		var p *plugin.Plugin
 		if pc.External != nil {
 			var err error
@@ -52,7 +52,7 @@ func New(ctx context.Context, settings cli.Settings, stepProviders []step.Provid
 				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
 		} else {
-			handler, err := settings.PluginRegistry().Handler(pc.Name)
+			handler, err := settings.PluginRegistry.Handler(pc.Name)
 			if err != nil {
 				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
@@ -78,7 +78,7 @@ func (p *Pipeline) PipelineContext() *step.PipelineContext {
 // Initialize sends the `initialize` request to all plugins in the pipeline.
 func (p *Pipeline) Initialize(ctx context.Context) error {
 	for _, pl := range p.plugins {
-		if err := pl.Initialize(ctx, p.settings); err != nil {
+		if err := pl.Initialize(ctx, p.settings.Workspace, p.settings.IsVerbose()); err != nil {
 			return err
 		}
 	}

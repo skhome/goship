@@ -14,8 +14,8 @@ import (
 // ensure constructor implements [ProviderFunc].
 var _ ProviderFunc = NewDetectVersionStep
 
-// ErrVersionNotDetected is returned when no version could be obtained from settings or any plugin.
-var ErrVersionNotDetected = errors.New("no version detected")
+// ErrNoVersionDetected is returned when no version could be obtained from settings or any plugin.
+var ErrNoVersionDetected = errors.New("no version detected")
 
 type VersionProvider interface {
 	plugin.Identity
@@ -28,13 +28,13 @@ type VersionProvider interface {
 // DetectVersionStep detects the current and previous version of the project and parses them into semver format.
 type DetectVersionStep struct {
 	log      *slog.Logger
-	settings cli.Settings
+	settings *cli.EnvSettings
 	plugins  []VersionProvider
 	context  *PipelineContext
 }
 
 // NewDetectVersionStep implements [ProviderFunc].
-func NewDetectVersionStep(settings cli.Settings, plugins []any, results *PipelineContext) Step {
+func NewDetectVersionStep(settings *cli.EnvSettings, plugins []any, results *PipelineContext) Step {
 	step := &DetectVersionStep{
 		log:      settings.Logger(),
 		settings: settings,
@@ -59,8 +59,8 @@ func (s *DetectVersionStep) Execute(ctx context.Context) error {
 	s.log.InfoContext(ctx, "detecting current and previous version")
 
 	version := &Version{
-		CurrentVersion:  s.settings.CurrentVersion(),
-		PreviousVersion: s.settings.PreviousVersion(),
+		CurrentVersion:  s.settings.CurrentVersion,
+		PreviousVersion: s.settings.PreviousVersion,
 	}
 	s.context.Version = version
 
@@ -93,7 +93,7 @@ func (s *DetectVersionStep) Execute(ctx context.Context) error {
 	}
 
 	if version.CurrentVersion == "" {
-		return ErrVersionNotDetected
+		return ErrNoVersionDetected
 	}
 
 	return nil

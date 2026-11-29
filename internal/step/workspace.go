@@ -16,7 +16,7 @@ type CheckWorkspaceStep struct {
 }
 
 // NewCheckWorkspaceStep implements [ProviderFunc].
-func NewCheckWorkspaceStep(settings cli.Settings, _ []any, _ *PipelineContext) Step {
+func NewCheckWorkspaceStep(settings *cli.EnvSettings, _ []any, _ *PipelineContext) Step {
 	return &CheckWorkspaceStep{
 		log: settings.Logger(),
 	}

@@ -10,4 +10,4 @@ type Step interface {
 	Execute(ctx context.Context) error
 }
 
-type ProviderFunc func(settings cli.Settings, plugins []any, ctx *PipelineContext) Step
+type ProviderFunc func(settings *cli.EnvSettings, plugins []any, ctx *PipelineContext) Step

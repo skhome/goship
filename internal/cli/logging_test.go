@@ -6,8 +6,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/skhome/goship/internal/config"
 )
 
 func TestInitializeLogging(t *testing.T) {
@@ -44,13 +42,13 @@ func TestInitializeLogging(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			env := New(WithConfig(&config.Config{}))
+			env := New()
 			env.verbose = tt.verbose
 
 			buf := new(bytes.Buffer)
 			env.initializeLogging(buf)
 
-			require.NotNil(t, env.logger, "logger should be set")
+			require.NotNil(t, env.log, "logger should be set")
 			logger := env.Logger()
 
 			logger.Debug("[DEBUG] message")
@@ -66,10 +64,10 @@ func TestInitializeLogging(t *testing.T) {
 func TestLoggerWith(t *testing.T) {
 	t.Parallel()
 
-	env := New(WithConfig(&config.Config{}))
+	env := New()
 
 	buf := new(bytes.Buffer)
-	require.NoError(t, env.Initialize(buf))
+	env.initializeLogging(buf)
 
 	logger := env.LoggerWith("plugin", "go")
 	logger.Info("hello world")

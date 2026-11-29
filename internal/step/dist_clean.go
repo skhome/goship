@@ -21,11 +21,11 @@ type DistCleanStep struct {
 }
 
 // NewDistCleanStep implements [ProviderFunc].
-func NewDistCleanStep(settings cli.Settings, _ []any, _ *PipelineContext) Step {
+func NewDistCleanStep(settings *cli.EnvSettings, _ []any, _ *PipelineContext) Step {
 	return &DistCleanStep{
 		log:     settings.Logger(),
-		fs:      settings.Filesystem(),
-		distDir: resolveDistDir(settings.Workspace(), settings.Config().DistDir),
+		fs:      settings.Fs,
+		distDir: resolveDistDir(settings.Workspace, settings.Config.DistDir),
 	}
 }
 

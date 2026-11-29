@@ -24,14 +24,14 @@ func TestNew(t *testing.T) {
 			name: "reads config file from env",
 			env:  map[string]string{"GOSHIP_CONFIG_FILE": "/etc/goship.toml"},
 			checkResult: func(t *testing.T, got *EnvSettings) {
-				assert.Equal(t, "/etc/goship.toml", got.configFile)
+				assert.Equal(t, "/etc/goship.toml", got.ConfigFile)
 			},
 		},
 		{
 			name: "empty by default",
 			env:  nil,
 			checkResult: func(t *testing.T, got *EnvSettings) {
-				assert.Empty(t, got.configFile)
+				assert.Empty(t, got.ConfigFile)
 			},
 		},
 	}
@@ -57,7 +57,7 @@ func TestRegisterBuiltinPlugins(t *testing.T) {
 		{
 			name: "golang plugin is registered",
 			checkResult: func(t *testing.T, settings *EnvSettings) {
-				registry := settings.PluginRegistry()
+				registry := settings.PluginRegistry
 				require.NotNil(t, registry, "registry should be set")
 				require.NotEmpty(t, registry, "registry should not be empty")
 				_, err := registry.Handler(golang.Name)
@@ -67,7 +67,7 @@ func TestRegisterBuiltinPlugins(t *testing.T) {
 		{
 			name: "registry is a map type",
 			checkResult: func(t *testing.T, settings *EnvSettings) {
-				registry := settings.PluginRegistry()
+				registry := settings.PluginRegistry
 				assert.IsType(t, plugin.BuiltInPluginRegistry{}, registry, "should be BuiltInPluginRegistry")
 			},
 		},
@@ -91,63 +91,62 @@ func TestInitializeConfig(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		opts        []EnvOption
 		files       map[string]string
+		setup       func(settings *EnvSettings)
 		checkResult func(t *testing.T, settings *EnvSettings)
 		checkError  func(t *testing.T, err error)
 	}{
 		{
-			name: "preserves existing config",
-			opts: []EnvOption{
-				WithConfig(&config.Config{
+			name: "preserves existing",
+			setup: func(settings *EnvSettings) {
+				settings.Config = &config.Config{
 					Version: 1,
 					DistDir: "dist",
-				}),
+				}
 			},
 			checkResult: func(t *testing.T, settings *EnvSettings) {
-				cfg := settings.Config()
+				cfg := settings.Config
 				require.NotNil(t, cfg, "config should be preserved")
 				assert.Equal(t, 1, cfg.Version)
 				assert.Equal(t, "dist", cfg.DistDir)
 			},
 		},
 		{
-			name: "resolves defaults for loaded config",
+			name: "resolves defaults",
 			files: map[string]string{
 				".goship.yaml": "version: 1",
 			},
 			checkResult: func(t *testing.T, settings *EnvSettings) {
-				cfg := settings.Config()
+				cfg := settings.Config
 				require.NotNil(t, cfg, "config should be loaded")
 				assert.Equal(t, 1, cfg.Version)
 				assert.Equal(t, "dist", cfg.DistDir, "defaults should be resolved")
 			},
 		},
 		{
-			name: "explicit config file is used",
-			opts: []EnvOption{
-				WithConfigFile("custom.yaml"),
+			name: "explicit config file",
+			setup: func(settings *EnvSettings) {
+				settings.ConfigFile = "custom.yaml"
 			},
 			files: map[string]string{
 				"custom.yaml":  "version: 1",
 				".goship.yaml": "version: 2",
 			},
 			checkResult: func(t *testing.T, settings *EnvSettings) {
-				cfg := settings.Config()
+				cfg := settings.Config
 				require.NotNil(t, cfg, "config should be loaded")
 				assert.Equal(t, 1, cfg.Version, "explicit file should be used")
 			},
 		},
 		{
-			name:  "missing config file is an error",
-			files: nil,
+			name: "missing config file",
 			checkError: func(t *testing.T, err error) {
 				var missingErr config.MissingConfigurationFileError
 				require.ErrorAs(t, err, &missingErr)
 			},
 		},
 		{
-			name: "invalid config is caught",
+			name: "invalid config version",
 			files: map[string]string{
 				".goship.yaml": "version: 99",
 			},
@@ -174,15 +173,21 @@ func TestInitializeConfig(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			tt.opts = append(tt.opts, WithFilesystem(fs))
-			env := New(tt.opts...)
-			err := env.initializeConfig()
+			settings := New()
+			settings.Fs = fs
+			if tt.setup != nil {
+				tt.setup(settings)
+			}
+
+			err := settings.initializeConfig()
 
 			if tt.checkError != nil {
 				tt.checkError(t, err)
 			} else {
 				require.NoError(t, err)
-				tt.checkResult(t, env)
+			}
+			if tt.checkResult != nil {
+				tt.checkResult(t, settings)
 			}
 		})
 	}
@@ -204,7 +209,7 @@ func TestAddFlags(t *testing.T) {
 				require.NotNil(t, flag, "should have registered config flag")
 				assert.Equal(t, "f", flag.Shorthand, "should have -f shorthand")
 				// assert actual flag parsing
-				assert.Equal(t, "path/to/config.yaml", settings.configFile)
+				assert.Equal(t, "path/to/config.yaml", settings.ConfigFile)
 			},
 		},
 		{
@@ -216,7 +221,7 @@ func TestAddFlags(t *testing.T) {
 				require.NotNil(t, flag, "should have registered workspace flag")
 				assert.Empty(t, flag.Shorthand, "should have no shorthand")
 				// assert actual flag parsing
-				assert.Equal(t, "path/to/workspace", settings.workspaceDir)
+				assert.Equal(t, "path/to/workspace", settings.Workspace)
 			},
 		},
 	}

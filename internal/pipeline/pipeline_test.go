@@ -18,23 +18,21 @@ var (
 )
 
 type TestDoubleLifecycle struct {
-	InitializeFn       func(ctx context.Context, settings plugin.Settings) error
-	InitializeCalled   bool
-	InitializeSettings plugin.Settings
-	ShutdownFn         func(ctx context.Context)
-	ExitFn             func(ctx context.Context)
-	CloseFn            func() error
-	LifecycleCalls     []string
+	InitializeFn     func(ctx context.Context, workspace string, verbose bool) error
+	InitializeCalled bool
+	ShutdownFn       func(ctx context.Context)
+	ExitFn           func(ctx context.Context)
+	CloseFn          func() error
+	LifecycleCalls   []string
 }
 
 var _ plugin.Lifecycle = (*TestDoubleLifecycle)(nil)
 
-func (p *TestDoubleLifecycle) Initialize(ctx context.Context, settings plugin.Settings) error {
+func (p *TestDoubleLifecycle) Initialize(ctx context.Context, workspace string, verbose bool) error {
 	p.LifecycleCalls = append(p.LifecycleCalls, "Initialize")
 	p.InitializeCalled = true
-	p.InitializeSettings = settings
 	if p.InitializeFn != nil {
-		return p.InitializeFn(ctx, settings)
+		return p.InitializeFn(ctx, workspace, verbose)
 	}
 	return nil
 }
@@ -62,7 +60,9 @@ func (p *TestDoubleLifecycle) Close() error {
 }
 
 func TestInitialize(t *testing.T) {
-	settings := cli.New(cli.WithWorkspaceDir("/tmp/workspace"))
+	settings := cli.New()
+	settings.Workspace = "/tmp/workspace"
+
 	tests := []struct {
 		name        string
 		plugins     []*TestDoubleLifecycle
@@ -82,7 +82,7 @@ func TestInitialize(t *testing.T) {
 			name: "single plugin fail",
 			plugins: []*TestDoubleLifecycle{
 				{
-					InitializeFn: func(_ context.Context, _ plugin.Settings) error {
+					InitializeFn: func(_ context.Context, _ string, _ bool) error {
 						return ErrPluginInitializeFailed
 					},
 				},
@@ -95,12 +95,12 @@ func TestInitialize(t *testing.T) {
 			name: "multiple plugin first fail",
 			plugins: []*TestDoubleLifecycle{
 				{
-					InitializeFn: func(_ context.Context, _ plugin.Settings) error {
+					InitializeFn: func(_ context.Context, _ string, _ bool) error {
 						return ErrPluginInitializeFailed
 					},
 				},
 				{
-					InitializeFn: func(_ context.Context, _ plugin.Settings) error {
+					InitializeFn: func(_ context.Context, _ string, _ bool) error {
 						return nil
 					},
 				},
@@ -111,15 +111,6 @@ func TestInitialize(t *testing.T) {
 			checkResult: func(t *testing.T, plugins []*TestDoubleLifecycle) {
 				require.True(t, plugins[0].InitializeCalled)
 				require.False(t, plugins[1].InitializeCalled)
-			},
-		},
-		{
-			name: "workspace",
-			plugins: []*TestDoubleLifecycle{
-				{},
-			},
-			checkResult: func(t *testing.T, plugins []*TestDoubleLifecycle) {
-				require.Equal(t, settings.Workspace(), plugins[0].InitializeSettings.Workspace())
 			},
 		},
 	}

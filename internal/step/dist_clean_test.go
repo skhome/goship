@@ -84,7 +84,11 @@ func TestDistCleanStep(t *testing.T) {
 
 			// prepare environment
 			cfg := &config.Config{DistDir: tt.distDir}
-			settings := cli.New(cli.WithFilesystem(fs), cli.WithWorkspaceDir(workspaceDir), cli.WithConfig(cfg))
+			settings := &cli.EnvSettings{
+				Fs:        fs,
+				Workspace: workspaceDir,
+				Config:    cfg,
+			}
 			require.NoError(t, settings.Initialize(new(bytes.Buffer)))
 
 			// create clean step
