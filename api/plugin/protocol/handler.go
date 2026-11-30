@@ -22,6 +22,9 @@ type (
 
 	// VersionFn handles `prepare/version` messages.
 	VersionFn func(ctx context.Context, params *VersionParams) (*VersionResult, error)
+
+	// BuildFn handles `build/build` messages.
+	BuildFn func(ctx context.Context, params *BuildParams) (*BuildResult, error)
 )
 
 // Handler encapsulates all message and notification handling implementations.
@@ -33,6 +36,9 @@ type Handler struct {
 
 	// --- Prepare ---
 	Version VersionFn
+
+	// --- Build ---
+	Build BuildFn
 
 	initialized bool
 	shutdown    bool
@@ -91,6 +97,20 @@ func (h *Handler) Handle(ctx context.Context, method string, jsonParams *json.Ra
 				result, err = h.Version(ctx, &params)
 			}
 		}
+
+	// --- Build ---
+
+	case MethodBuild:
+		validMethod = true
+		var params BuildParams
+		if err = json.Unmarshal(*jsonParams, &params); err == nil {
+			validParams = true
+			if h.Build == nil {
+				err = ErrBuildMethodNotSupported
+			} else {
+				result, err = h.Build(ctx, &params)
+			}
+		}
 	}
 
 	return result, validMethod, validParams, err
@@ -126,6 +146,9 @@ func (h *Handler) CreatePluginCapabilities() PluginCapabilities {
 	var capabilities PluginCapabilities
 	if h.Version != nil {
 		capabilities.VersionProvider = &VersionProvider{}
+	}
+	if h.Build != nil {
+		capabilities.BuildProvider = true
 	}
 	return capabilities
 }

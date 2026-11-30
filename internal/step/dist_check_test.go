@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/spf13/afero"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/skhome/goship/internal/cli"
@@ -20,40 +21,60 @@ func TestDistCheckStep(t *testing.T) {
 
 	distDir := filepath.Join(workspaceDir, "dist")
 
-	checkDirExists := func(t *testing.T, fs afero.Fs) {
-		info, err := fs.Stat(distDir)
-		require.NoError(t, err)
-		require.True(t, info.IsDir())
-	}
-
-	checkDirEmpty := func(t *testing.T, fs afero.Fs) {
-		entries, err := afero.ReadDir(fs, distDir)
-		require.NoError(t, err)
-		require.Empty(t, entries)
-	}
-
 	tests := []struct {
 		name        string
 		distDir     string
 		files       map[string]string
-		canceled    bool
+		setup       func(settings *cli.EnvSettings, cancel context.CancelFunc)
 		checkError  func(t *testing.T, err error)
-		checkResult func(t *testing.T, fs afero.Fs)
+		checkResult func(t *testing.T, fs afero.Fs, context *step.PipelineContext)
 	}{
 		{
-			name:        "creates missing relative distribution directory",
-			distDir:     "dist",
-			checkResult: func(t *testing.T, fs afero.Fs) { checkDirExists(t, fs) },
+			name:    "creates missing relative distribution directory",
+			distDir: "dist",
+			checkResult: func(t *testing.T, fs afero.Fs, context *step.PipelineContext) {
+				info, err := fs.Stat(distDir)
+				require.NoError(t, err)
+				require.True(t, info.IsDir())
+				assert.Equal(t, distDir, context.DistDir)
+			},
 		},
 		{
-			name:        "creates missing absolute distribution directory",
-			distDir:     distDir,
-			checkResult: func(t *testing.T, fs afero.Fs) { checkDirExists(t, fs) },
+			name:    "creates missing absolute distribution directory",
+			distDir: distDir,
+			checkResult: func(t *testing.T, fs afero.Fs, context *step.PipelineContext) {
+				info, err := fs.Stat(distDir)
+				require.NoError(t, err)
+				require.True(t, info.IsDir())
+				assert.Equal(t, distDir, context.DistDir)
+			},
 		},
 		{
-			name:        "accepts existing empty distribution directory",
-			distDir:     "dist",
-			checkResult: func(t *testing.T, fs afero.Fs) { checkDirExists(t, fs); checkDirEmpty(t, fs) },
+			name:    "accepts existing empty distribution directory",
+			distDir: "dist",
+			checkResult: func(t *testing.T, fs afero.Fs, context *step.PipelineContext) {
+				info, err := fs.Stat(distDir)
+				require.NoError(t, err)
+				require.True(t, info.IsDir())
+				entries, err := afero.ReadDir(fs, distDir)
+				require.NoError(t, err)
+				require.Empty(t, entries)
+				assert.Equal(t, distDir, context.DistDir)
+			},
+		},
+		{
+			name:    "accepts a non-empty distribution directory in snapshot mode",
+			distDir: "dist",
+			files:   map[string]string{"dist/sub/artifact": "data"},
+			setup: func(settings *cli.EnvSettings, _ context.CancelFunc) {
+				settings.Snapshot = true
+			},
+			checkResult: func(t *testing.T, fs afero.Fs, context *step.PipelineContext) {
+				info, err := fs.Stat(distDir)
+				require.NoError(t, err)
+				require.True(t, info.IsDir())
+				assert.Equal(t, distDir, context.DistDir)
+			},
 		},
 		{
 			name:    "fails when distribution directory is not empty",
@@ -62,7 +83,12 @@ func TestDistCheckStep(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.ErrorContains(t, err, "is not empty")
 			},
-			checkResult: checkDirExists,
+			checkResult: func(t *testing.T, fs afero.Fs, context *step.PipelineContext) {
+				info, err := fs.Stat(distDir)
+				require.NoError(t, err)
+				require.True(t, info.IsDir())
+				assert.Empty(t, context.DistDir)
+			},
 		},
 		{
 			name:    "fails when the distribution path is a file",
@@ -71,22 +97,36 @@ func TestDistCheckStep(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.ErrorContains(t, err, "is not a directory")
 			},
+			checkResult: func(t *testing.T, _ afero.Fs, context *step.PipelineContext) {
+				assert.Empty(t, context.DistDir)
+			},
 		},
 		{
-			name:     "canceled context",
-			distDir:  "dist",
-			files:    map[string]string{"dist/sub/artifact": "data"},
-			canceled: true,
+			name:    "canceled context",
+			distDir: "dist",
+			files:   map[string]string{"dist/sub/artifact": "data"},
+			setup: func(_ *cli.EnvSettings, cancel context.CancelFunc) {
+				cancel()
+			},
 			checkError: func(t *testing.T, err error) {
 				require.ErrorIs(t, err, context.Canceled)
 			},
-			checkResult: checkDirExists,
+			checkResult: func(t *testing.T, fs afero.Fs, context *step.PipelineContext) {
+				info, err := fs.Stat(distDir)
+				require.NoError(t, err)
+				require.True(t, info.IsDir())
+				assert.Empty(t, context.DistDir)
+			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
+			// prepare environment
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
 
 			// populate the in-memory filesystem with the specified files
 			fs := afero.NewMemMapFs()
@@ -101,27 +141,22 @@ func TestDistCheckStep(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			// prepare environment
-			cfg := &config.Config{DistDir: tt.distDir}
 			settings := &cli.EnvSettings{
 				Fs:        fs,
 				Workspace: workspaceDir,
-				Config:    cfg,
+				Config:    &config.Config{DistDir: tt.distDir},
+			}
+			if tt.setup != nil {
+				tt.setup(settings, cancel)
 			}
 			require.NoError(t, settings.Initialize(new(bytes.Buffer)))
 
 			// create check step
-			s := step.NewDistCheckStep(settings, nil, step.NewPipelineContext())
-
-			// prepare context
-			ctx := t.Context()
-			if tt.canceled {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithCancel(t.Context())
-				cancel()
-			}
+			pipelineContext := step.NewPipelineContext()
+			s := step.NewDistCheckStep(settings, nil, pipelineContext)
 
 			err := s.Execute(ctx)
+
 			if tt.checkError != nil {
 				tt.checkError(t, err)
 			} else {
@@ -129,7 +164,7 @@ func TestDistCheckStep(t *testing.T) {
 			}
 
 			if tt.checkResult != nil {
-				tt.checkResult(t, fs)
+				tt.checkResult(t, fs, pipelineContext)
 			}
 		})
 	}

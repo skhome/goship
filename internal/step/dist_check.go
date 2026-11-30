@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 
 	"github.com/spf13/afero"
 
@@ -27,55 +28,65 @@ type DistCheckStep struct {
 	fs       afero.Fs
 	distDir  string
 	snapshot bool
+	context  *PipelineContext
 }
 
 // NewDistCheckStep implements [ProviderFunc].
-func NewDistCheckStep(settings *cli.EnvSettings, _ []any, _ *PipelineContext) Step {
+func NewDistCheckStep(settings *cli.EnvSettings, _ []any, pipelineContext *PipelineContext) Step {
 	return &DistCheckStep{
 		log:      settings.Logger().With(slog.String("step", "dist")),
 		fs:       settings.Fs,
 		snapshot: settings.Snapshot,
 		distDir:  resolveDistDir(settings.Workspace, settings.Config.DistDir),
+		context:  pipelineContext,
 	}
 }
 
 // Execute creates the distribution directory if it is missing and fails if it is not an empty directory.
+// On success it stores the resolved, validated, absolute distribution path in the pipeline context.
 func (s *DistCheckStep) Execute(ctx context.Context) error {
 	// check if the context has been canceled or timed out before proceeding
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
-	exists, err := afero.Exists(s.fs, s.distDir)
+	distDir, err := filepath.Abs(s.distDir)
 	if err != nil {
-		return fmt.Errorf("failed to check distribution directory %q: %w", s.distDir, err)
+		return fmt.Errorf("failed to resolve absolute path for distribution directory %q: %w", s.distDir, err)
+	}
+
+	exists, err := afero.Exists(s.fs, distDir)
+	if err != nil {
+		return fmt.Errorf("failed to check distribution directory %q: %w", distDir, err)
 	}
 	if !exists {
-		s.log.InfoContext(ctx, "creating distribution directory", slog.String("dir", s.distDir))
-		if mkdirErr := s.fs.MkdirAll(s.distDir, 0o755); mkdirErr != nil {
-			return fmt.Errorf("failed to create distribution directory %q: %w", s.distDir, mkdirErr)
+		s.log.InfoContext(ctx, "creating distribution directory", slog.String("dir", distDir))
+		if mkdirErr := s.fs.MkdirAll(distDir, 0o755); mkdirErr != nil {
+			return fmt.Errorf("failed to create distribution directory %q: %w", distDir, mkdirErr)
 		}
+		s.context.DistDir = distDir
 		return nil
 	}
 
-	info, err := s.fs.Stat(s.distDir)
+	info, err := s.fs.Stat(distDir)
 	if err != nil {
-		return fmt.Errorf("failed to stat distribution path %q: %w", s.distDir, err)
+		return fmt.Errorf("failed to stat distribution path %q: %w", distDir, err)
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("%w: %q", ErrDistPathNotADirectory, s.distDir)
+		return fmt.Errorf("%w: %q", ErrDistPathNotADirectory, distDir)
 	}
 
-	entries, err := afero.ReadDir(s.fs, s.distDir)
+	entries, err := afero.ReadDir(s.fs, distDir)
 	if err != nil {
-		return fmt.Errorf("failed to read distribution directory %q: %w", s.distDir, err)
+		return fmt.Errorf("failed to read distribution directory %q: %w", distDir, err)
 	}
 	if len(entries) > 0 {
 		if !s.snapshot {
-			return fmt.Errorf("%w: %q", ErrDistDirNotEmpty, s.distDir)
+			return fmt.Errorf("%w: %q", ErrDistDirNotEmpty, distDir)
 		}
 		s.log.WarnContext(ctx, "distribution directory is not empty")
 	}
 
+	s.context.DistDir = distDir
 	return nil
 }

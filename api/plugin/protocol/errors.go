@@ -34,4 +34,5 @@ var (
 	ErrNotInitialized            = NewResponseError(ErrorCodeNotInitialized, "plugin not initialized", nil)
 	ErrShutdownInProgress        = NewResponseError(ErrorCodeShutdownInProgress, "plugin shutdown in progress", nil)
 	ErrVersionMethodNotSupported = NewResponseError(jsonrpc2.CodeMethodNotFound, "method "+MethodVersion+" not supoprted", nil)
+	ErrBuildMethodNotSupported   = NewResponseError(jsonrpc2.CodeMethodNotFound, "method "+MethodBuild+" not supported", nil)
 )

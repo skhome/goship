@@ -767,3 +767,124 @@ func TestPluginIsVersionProvider(t *testing.T) {
 		})
 	}
 }
+
+func TestPluginIsBuildProvider(t *testing.T) {
+	t.Parallel()
+
+	defaultWorkspace := "/path/to/workspace"
+	defaultVerbose := false
+	defaultConfig := "foo"
+
+	tests := []struct {
+		name              string
+		newConn           func(t *testing.T) *TestDoubleConnection
+		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		checkResult       func(t *testing.T, isBuildProvider bool)
+	}{
+		{
+			name:    "uninitialized",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			checkResult: func(t *testing.T, isBuildProvider bool) {
+				assert.False(t, isBuildProvider)
+			},
+		},
+		{
+			name: "build provider capability",
+			newConn: func(t *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CallFn: func(_ context.Context, _ string, _, result any, _ ...jsonrpc2.CallOption) error {
+						res, ok := result.(*protocol.InitializeResult)
+						require.True(t, ok)
+						res.PluginInfo = &protocol.PluginInfo{Name: "test-plugin", Version: "1.2.3"}
+						res.Capabilities = protocol.PluginCapabilities{
+							BuildProvider: true,
+						}
+						return nil
+					},
+				}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
+			},
+			checkResult: func(t *testing.T, isBuildProvider bool) {
+				assert.True(t, isBuildProvider)
+			},
+		},
+		{
+			name: "no build provider capability",
+			newConn: func(t *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CallFn: func(_ context.Context, _ string, _, result any, _ ...jsonrpc2.CallOption) error {
+						res, ok := result.(*protocol.InitializeResult)
+						require.True(t, ok)
+						res.PluginInfo = &protocol.PluginInfo{Name: "test-plugin", Version: "1.2.3"}
+						res.Capabilities = protocol.PluginCapabilities{
+							VersionProvider: &protocol.VersionProvider{ProvidesVersionControlData: true},
+						}
+						return nil
+					},
+				}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
+			},
+			checkResult: func(t *testing.T, isBuildProvider bool) {
+				assert.False(t, isBuildProvider)
+			},
+		},
+		{
+			name: "after shutdown",
+			newConn: func(t *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{
+					CallFn: func(_ context.Context, method string, _, result any, _ ...jsonrpc2.CallOption) error {
+						if method != protocol.MethodInitialize {
+							return nil
+						}
+						res, ok := result.(*protocol.InitializeResult)
+						require.True(t, ok)
+						res.PluginInfo = &protocol.PluginInfo{Name: "test-plugin", Version: "1.2.3"}
+						res.Capabilities = protocol.PluginCapabilities{
+							BuildProvider: true,
+						}
+						return nil
+					},
+				}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
+				p.Shutdown(t.Context())
+			},
+			checkResult: func(t *testing.T, isBuildProvider bool) {
+				assert.False(t, isBuildProvider)
+			},
+		},
+		{
+			name: "after close",
+			newConn: func(_ *testing.T) *TestDoubleConnection {
+				return &TestDoubleConnection{}
+			},
+			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+				require.NoError(t, p.Close())
+			},
+			checkResult: func(t *testing.T, isBuildProvider bool) {
+				assert.False(t, isBuildProvider)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			conn := tt.newConn(t)
+			c := client.NewClient(nil, client.WithConnection(conn))
+			p := plugin.New(c, defaultConfig, nil, slog.New(slog.DiscardHandler))
+
+			if tt.setupPrecondition != nil {
+				tt.setupPrecondition(t, p)
+			}
+
+			tt.checkResult(t, p.IsBuildProvider())
+		})
+	}
+}

@@ -101,7 +101,7 @@ func (s *EnvSettings) initializeConfig() error {
 // registerBuiltinPlugins initializes the registry of built-in plugin handlers.
 func (s *EnvSettings) registerBuiltinPlugins() error {
 	registry := make(plugin.BuiltInPluginRegistry)
-	if err := registry.Register(golang.Name, golang.NewPluginHandler()); err != nil {
+	if err := registry.Register(golang.Name, golang.NewPluginHandler(s.Fs)); err != nil {
 		return err
 	}
 	if err := registry.Register(git.Name, git.NewPluginHandler(s.Fs)); err != nil {

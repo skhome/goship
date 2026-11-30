@@ -126,6 +126,16 @@ func (p *Plugin) IsVersionProvider() bool {
 	return p.capabilities.VersionProvider != nil
 }
 
+// IsBuildProvider reports whether the plugin provides the capability to compile source code in the
+// workspace into binary artifacts. It reports false when the plugin is not initialized, already
+// shut down, or closed.
+func (p *Plugin) IsBuildProvider() bool {
+	if !p.isInitialized || p.isShutdown || p.isClosed {
+		return false
+	}
+	return p.capabilities.BuildProvider
+}
+
 // Version sends the `prepare/version` request to the plugin to collect version information about the workspace.
 // It returns [ErrPluginShutdown], [ErrPluginAlreadyClosed], or [ErrPluginNotInitialized] depending on the plugin state.
 func (p *Plugin) Version(ctx context.Context) (*protocol.VersionResult, error) {
@@ -142,6 +152,28 @@ func (p *Plugin) Version(ctx context.Context) (*protocol.VersionResult, error) {
 	params := new(protocol.VersionParams)
 	var result protocol.VersionResult
 	if err := p.client.Call(ctx, protocol.MethodVersion, params, &result); err != nil {
+		return nil, err
+	}
+
+	return &result, nil
+}
+
+// Build sends the `build/build` request to the plugin to compile the source code in the
+// workspace into binary artifacts.
+// It returns [ErrPluginShutdown], [ErrPluginAlreadyClosed], or [ErrPluginNotInitialized] depending on the plugin state.
+func (p *Plugin) Build(ctx context.Context, params *protocol.BuildParams) (*protocol.BuildResult, error) {
+	if p.isShutdown {
+		return nil, ErrPluginShutdown
+	}
+	if p.isClosed {
+		return nil, ErrPluginAlreadyClosed
+	}
+	if !p.isInitialized {
+		return nil, ErrPluginNotInitialized
+	}
+
+	var result protocol.BuildResult
+	if err := p.client.Call(ctx, protocol.MethodBuild, params, &result); err != nil {
 		return nil, err
 	}
 

@@ -4,6 +4,9 @@ package step
 type PipelineContext struct {
 	// Version is the consolidated version data set by the DetectVersionStep.
 	Version *Version
+	// DistDir is the resolved, validated, absolute path to the distribution directory,
+	// set by the DistCheckStep once it has confirmed the directory exists and is usable.
+	DistDir string
 }
 
 // NewPipelineContext creates an empty pipeline context.
