@@ -19,11 +19,13 @@ repos:
       - id: check-added-large-files
         name: check for added large files
   # check editorconfig rules
-  - repo: https://github.com/editorconfig-checker/editorconfig-checker
-    rev: v4.0.2
+  - repo: local
     hooks:
       - id: editorconfig-checker
-        args: [--fix]
+        name: run editorconfig-checker
+        entry: task lint:editorconfig
+        language: system
+        pass_filenames: false
   # check yaml files
   - repo: https://github.com/adrienverge/yamllint.git
     rev: v1.38.0
@@ -40,13 +42,14 @@ repos:
         language: system
         files: ^go\.(mod|sum)$
         pass_filenames: false
-  - repo: https://github.com/golangci/golangci-lint
-    rev: v2.15.0
+  - repo: local
     hooks:
-      - id: golangci-lint-config-verify
-        name: check golangci-lint config
       - id: golangci-lint
         name: run golangci-lint
+        entry: task lint:golangci-lint
+        language: system
+        files: '\.go$|golangci\.yaml$'
+        pass_filenames: false
   # check commit message
   - repo: https://github.com/espressif/conventional-precommit-linter
     rev: v1.11.0

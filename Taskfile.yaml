@@ -6,6 +6,12 @@ env:
 vars:
   DIST_DIR: dist
   BIN_NAME: goship
+  HOST_GOOS:
+    sh: go env GOOS
+  HOST_GOARCH:
+    sh: go env GOARCH
+  GOLANGCI_LINT_VERSION: 2.15.0
+  GOLANGCI_LINT_BASENAME: golangci-lint-{{.GOLANGCI_LINT_VERSION}}-{{.HOST_GOOS}}-{{.HOST_GOARCH}}
 
 tasks:
   clean:
@@ -32,15 +38,45 @@ tasks:
     cmds:
       - go build -ldflags "{{.LDFLAGS}}" -o "{{.DIST_DIR}}/{{.BIN_NAME}}"
 
+  # LINTING TASKS
+
   lint:
     desc: run all linters
     cmds:
-      - golangci-lint run --timeout 5m
+      - task: lint:editorconfig
+      - task: lint:golangci-lint
+
+  lint:golangci-lint:
+    desc: run golangci-lint
+    deps: ["ensure:golangci-lint"]
+    cmds:
+      - ./assets/bin/golangci-lint config verify
+      - ./assets/bin/golangci-lint run --timeout 5m
+
+  lint:editorconfig:
+    desc: run editorconfig-checker
+    cmds:
+      - go tool editorconfig-checker
 
   lint:fix:
-    desc: run linters and auto-fix what can be fixed
+    desc: fix lint issues
     cmds:
-      - golangci-lint run --fix --timeout 5m
+      - task: lint:golangci-lint:fix
+      - task: lint:editorconfig:fix
+
+  lint:golangci-lint:fix:
+    desc: fix golangci-lint issues
+    deps: ["ensure:golangci-lint"]
+    cmds:
+      - ./assets/bin/golangci-lint config verify
+      - ./assets/bin/golangci-lint run --fix --timeout 5m
+
+  lint:editorconfig:fix:
+    desc: fix editorconfig-checker issues
+    cmds:
+      - go tool editorconfig-checker --fix
+
+  # TESTING TASKS
 
   test:
     desc: run all tests
@@ -62,3 +98,12 @@ tasks:
     desc: generate coverage html report
     cmds:
       - go tool cover -html=dist/coverage.out
+
+  # TOOL DEPENDENCIES TASKS
+
+  ensure:golangci-lint:
+    desc: ensure golangci-lint is installed
+    internal: true
+    if: '[ ! -x ./assets/bin/golangci-lint ] || (./assets/bin/golangci-lint version | grep -Fqv "version {{.GOLANGCI_LINT_VERSION}}")'
+    cmds:
+      - curl -fsSL "https://github.com/golangci/golangci-lint/releases/download/v{{.GOLANGCI_LINT_VERSION}}/{{.GOLANGCI_LINT_BASENAME}}.tar.gz" | tar -C assets/bin --strip-components 1 -xz "{{.GOLANGCI_LINT_BASENAME}}/golangci-lint"
