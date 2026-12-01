@@ -14,7 +14,7 @@ package protocol
 // Until the plugin has responded to the initialize request with an InitializeResult, the host must not send any
 // additional requests or notifications to the plugin. In addition the plugin is not allowed to send any requests
 // or notifications to the host until it has responded with an InitializeResult, with the exception that during
-// the initialization the plugin is allowed to send notification `console/logMessage` and `telemetry/event` to the host.
+// the initialization the plugin is allowed to send notification `console/log` and `telemetry/event` to the host.
 //
 // The `initialize` request may only be sent once.
 const MethodInitialize string = "initialize"
@@ -92,3 +92,35 @@ const MethodShutdown string = "shutdown"
 //
 // The `exit` notification is sent from the host to the plugin in order to ask it to exit its process.
 const MethodExit string = "exit"
+
+// ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+// ┃                           LOG                            ┃
+// ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+// MethodLog is the method name for the log notification.
+//
+// The `log` notification is sent from the plugin to the host to forward log output to the host's logging.
+// It may be sent before the `initialize` response has been received and the host must not block on it.
+const MethodLog string = "console/log"
+
+// LogLevel represents the severity level of a [MethodLog] notification.
+type LogLevel string
+
+// Known log levels.
+const (
+	LogLevelDebug LogLevel = "debug"
+	LogLevelInfo  LogLevel = "info"
+	LogLevelWarn  LogLevel = "warn"
+	LogLevelError LogLevel = "error"
+)
+
+// LogParams contains the parameters for the log notification.
+type LogParams struct {
+	// Level is the severity of the log message.
+	// If omitted, the host should assume the info level.
+	Level LogLevel `json:"level,omitempty"`
+	// Message is the human-readable log message.
+	Message string `json:"message"`
+	// Attrs contains structured attributes to attach to the log entry.
+	Attrs map[string]any `json:"attrs,omitempty"`
+}

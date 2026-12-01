@@ -57,11 +57,10 @@ type Plugin struct {
 // e.g. to terminate an external plugin process.
 type PluginCloseFunc func() error
 
-// New creates a new Plugin for communicating with a plugin client.
+// newPlugin creates a new Plugin for communicating with a plugin client.
 // logger must not be nil, config and onClose may be nil.
-func New(pluginClient *client.Client, config any, onClose PluginCloseFunc, logger *slog.Logger) *Plugin {
+func newPlugin(config any, onClose PluginCloseFunc, logger *slog.Logger) *Plugin {
 	return &Plugin{
-		client:        pluginClient,
 		config:        config,
 		onClose:       onClose,
 		log:           logger,

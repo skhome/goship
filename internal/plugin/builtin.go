@@ -55,15 +55,18 @@ func (r BuiltInPluginRegistry) Handler(name string) (server.Handler, error) {
 }
 
 // NewBuiltinPlugin creates a new built-in plugin by establishing a connection between the client and server handlers.
-func NewBuiltinPlugin(ctx context.Context, config any, handler client.Handler, pluginHandler server.Handler, logger *slog.Logger) *Plugin {
-	c := client.NewClient(handler, client.WithLogger(logger))
+func NewBuiltinPlugin(ctx context.Context, config any, pluginHandler server.Handler, logger *slog.Logger) *Plugin {
 	s := server.NewServer(pluginHandler)
+
+	onClose := func() error { return s.Close() }
+	p := newPlugin(config, onClose, logger)
+
+	c := client.NewClient(p, client.WithLogger(logger))
+	p.client = c
 
 	cc, sc := net.Pipe()
 	c.Connect(ctx, cc)
 	s.Connect(ctx, sc)
 
-	return New(c, config, func() error {
-		return s.Close()
-	}, logger)
+	return p
 }

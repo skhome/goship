@@ -1,4 +1,4 @@
-package plugin_test
+package plugin
 
 import (
 	"context"
@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/skhome/goship/api/plugin/protocol"
-	"github.com/skhome/goship/internal/plugin"
 	"github.com/skhome/goship/internal/plugin/client"
 )
 
@@ -66,9 +65,9 @@ func TestPluginInitialize(t *testing.T) {
 	tests := []struct {
 		name              string
 		newConn           func(t *testing.T) *TestDoubleConnection
-		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		setupPrecondition func(t *testing.T, p *Plugin)
 		checkError        func(t *testing.T, err error)
-		checkResult       func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection)
+		checkResult       func(t *testing.T, p *Plugin, conn *TestDoubleConnection)
 	}{
 		{
 			name: "initialize success",
@@ -86,7 +85,7 @@ func TestPluginInitialize(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.True(t, p.IsInitialized())
 				assert.Equal(t, []string{"call/" + protocol.MethodInitialize}, conn.LifecycleCalls)
 				params, ok := conn.LastParams.(*protocol.InitializeParams)
@@ -107,13 +106,13 @@ func TestPluginInitialize(t *testing.T) {
 		{
 			name:    "double initialization",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 			},
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.True(t, p.IsInitialized())
 				assert.Equal(t, []string{"call/" + protocol.MethodInitialize}, conn.LifecycleCalls)
 			},
@@ -123,14 +122,14 @@ func TestPluginInitialize(t *testing.T) {
 			newConn: func(_ *testing.T) *TestDoubleConnection {
 				return &TestDoubleConnection{}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 				p.Shutdown(t.Context())
 			},
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.True(t, p.IsInitialized())
 				assert.True(t, p.IsShutdown())
 				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodShutdown}, conn.LifecycleCalls)
@@ -139,13 +138,13 @@ func TestPluginInitialize(t *testing.T) {
 		{
 			name:    "initialize after close",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Close())
 			},
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.False(t, p.IsShutdown())
 				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
 			},
@@ -162,7 +161,7 @@ func TestPluginInitialize(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				assert.ErrorIs(t, err, errCall)
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.False(t, p.IsInitialized())
 				assert.Equal(t, []string{"call/" + protocol.MethodInitialize}, conn.LifecycleCalls)
 			},
@@ -173,8 +172,9 @@ func TestPluginInitialize(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
-			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			c := client.NewClient(p, client.WithConnection(conn))
+			p.client = c
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -199,16 +199,16 @@ func TestPluginShutdown(t *testing.T) {
 	tests := []struct {
 		name              string
 		newConn           func(t *testing.T) *TestDoubleConnection
-		setupPrecondition func(t *testing.T, p *plugin.Plugin)
-		checkResult       func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection)
+		setupPrecondition func(t *testing.T, p *Plugin)
+		checkResult       func(t *testing.T, p *Plugin, conn *TestDoubleConnection)
 	}{
 		{
 			name:    "shutdown success",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.True(t, p.IsShutdown())
 				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodShutdown}, conn.LifecycleCalls)
 				assert.Nil(t, conn.LastParams)
@@ -218,7 +218,7 @@ func TestPluginShutdown(t *testing.T) {
 		{
 			name:    "shutdown before initialize",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.False(t, p.IsInitialized())
 				assert.False(t, p.IsShutdown())
 				assert.Empty(t, conn.LifecycleCalls)
@@ -227,11 +227,11 @@ func TestPluginShutdown(t *testing.T) {
 		{
 			name:    "double shutdown",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 				p.Shutdown(t.Context())
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.True(t, p.IsShutdown())
 				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodShutdown}, conn.LifecycleCalls)
 			},
@@ -239,11 +239,11 @@ func TestPluginShutdown(t *testing.T) {
 		{
 			name:    "shutdown after close",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 				require.NoError(t, p.Close())
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.False(t, p.IsShutdown())
 				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "close"}, conn.LifecycleCalls)
 			},
@@ -260,10 +260,10 @@ func TestPluginShutdown(t *testing.T) {
 					},
 				}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.True(t, p.IsInitialized())
 				assert.True(t, p.IsShutdown())
 				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodShutdown}, conn.LifecycleCalls)
@@ -275,8 +275,9 @@ func TestPluginShutdown(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
-			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			c := client.NewClient(p, client.WithConnection(conn))
+			p.client = c
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -296,13 +297,13 @@ func TestPluginExit(t *testing.T) {
 	tests := []struct {
 		name              string
 		newConn           func(t *testing.T) *TestDoubleConnection
-		setupPrecondition func(t *testing.T, p *plugin.Plugin)
-		checkResult       func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection)
+		setupPrecondition func(t *testing.T, p *Plugin)
+		checkResult       func(t *testing.T, p *Plugin, conn *TestDoubleConnection)
 	}{
 		{
 			name:    "exit success",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection) {
 				assert.Equal(t, []string{"notify/" + protocol.MethodExit}, conn.LifecycleCalls)
 				assert.Nil(t, conn.LastParams)
 			},
@@ -310,11 +311,11 @@ func TestPluginExit(t *testing.T) {
 		{
 			name:    "exit after initialize and shutdown",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 				p.Shutdown(t.Context())
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.True(t, p.IsInitialized())
 				assert.True(t, p.IsShutdown())
 				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodShutdown, "notify/" + protocol.MethodExit}, conn.LifecycleCalls)
@@ -323,20 +324,20 @@ func TestPluginExit(t *testing.T) {
 		{
 			name:    "double exit",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				p.Exit(t.Context())
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection) {
 				assert.Equal(t, []string{"notify/" + protocol.MethodExit, "notify/" + protocol.MethodExit}, conn.LifecycleCalls)
 			},
 		},
 		{
 			name:    "exit after close",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Close())
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection) {
 				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
 			},
 		},
@@ -349,7 +350,7 @@ func TestPluginExit(t *testing.T) {
 					},
 				}
 			},
-			checkResult: func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, p *Plugin, conn *TestDoubleConnection) {
 				assert.False(t, p.IsShutdown())
 				assert.Equal(t, []string{"notify/" + protocol.MethodExit}, conn.LifecycleCalls)
 			},
@@ -360,8 +361,9 @@ func TestPluginExit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
-			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			c := client.NewClient(p, client.WithConnection(conn))
+			p.client = c
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -377,9 +379,9 @@ func TestPluginClose(t *testing.T) {
 		name              string
 		newConn           func(t *testing.T) *TestDoubleConnection
 		onClose           func() error
-		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		setupPrecondition func(t *testing.T, p *Plugin)
 		checkError        func(t *testing.T, err error)
-		checkResult       func(t *testing.T, p *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int)
+		checkResult       func(t *testing.T, p *Plugin, conn *TestDoubleConnection, onCloseCalls int)
 	}{
 		{
 			name:    "close success",
@@ -387,7 +389,7 @@ func TestPluginClose(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection, onCloseCalls int) {
 				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
 				assert.Zero(t, onCloseCalls)
 			},
@@ -399,7 +401,7 @@ func TestPluginClose(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection, onCloseCalls int) {
 				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
 				assert.Equal(t, 1, onCloseCalls)
 			},
@@ -415,7 +417,7 @@ func TestPluginClose(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.ErrorIs(t, err, errCall)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection, onCloseCalls int) {
 				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
 				assert.Equal(t, 1, onCloseCalls)
 			},
@@ -427,7 +429,7 @@ func TestPluginClose(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.ErrorIs(t, err, errCall)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection, onCloseCalls int) {
 				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
 				assert.Equal(t, 1, onCloseCalls)
 			},
@@ -443,7 +445,7 @@ func TestPluginClose(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.ErrorIs(t, err, errCall)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection, onCloseCalls int) {
 				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
 				assert.Equal(t, 1, onCloseCalls)
 			},
@@ -459,7 +461,7 @@ func TestPluginClose(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection, onCloseCalls int) {
 				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
 				assert.Equal(t, 1, onCloseCalls)
 			},
@@ -468,13 +470,13 @@ func TestPluginClose(t *testing.T) {
 			name:    "double close",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
 			onClose: func() error { return nil },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Close())
 			},
 			checkError: func(t *testing.T, err error) {
-				require.ErrorIs(t, err, plugin.ErrPluginAlreadyClosed)
+				require.ErrorIs(t, err, ErrPluginAlreadyClosed)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection, onCloseCalls int) {
 				assert.Equal(t, []string{"close"}, conn.LifecycleCalls)
 				// onClose was already invoked once by the successful close in the precondition.
 				assert.Equal(t, 1, onCloseCalls)
@@ -488,13 +490,13 @@ func TestPluginClose(t *testing.T) {
 				}
 			},
 			onClose: func() error { return nil },
-			setupPrecondition: func(_ *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(_ *testing.T, p *Plugin) {
 				p.Close()
 			},
 			checkError: func(t *testing.T, err error) {
 				require.ErrorIs(t, err, errCall)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, conn *TestDoubleConnection, onCloseCalls int) {
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection, onCloseCalls int) {
 				// A failed close does not lock isClosed, so the client and onClose are retried.
 				assert.Equal(t, []string{"close", "close"}, conn.LifecycleCalls)
 				assert.Equal(t, 2, onCloseCalls)
@@ -506,7 +508,6 @@ func TestPluginClose(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
-			c := client.NewClient(nil, client.WithConnection(conn))
 			var onCloseCalls int
 			var onClose func() error
 			if tt.onClose != nil {
@@ -515,7 +516,9 @@ func TestPluginClose(t *testing.T) {
 					return tt.onClose()
 				}
 			}
-			p := plugin.New(c, nil, onClose, slog.New(slog.DiscardHandler))
+			p := newPlugin(nil, onClose, slog.New(slog.DiscardHandler))
+			c := client.NewClient(p, client.WithConnection(conn))
+			p.client = c
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
 			}
@@ -538,9 +541,9 @@ func TestPluginVersion(t *testing.T) {
 	tests := []struct {
 		name              string
 		newConn           func(t *testing.T) *TestDoubleConnection
-		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		setupPrecondition func(t *testing.T, p *Plugin)
 		checkError        func(t *testing.T, err error)
-		checkResult       func(t *testing.T, p *plugin.Plugin, result *protocol.VersionResult, conn *TestDoubleConnection)
+		checkResult       func(t *testing.T, p *Plugin, result *protocol.VersionResult, conn *TestDoubleConnection)
 	}{
 		{
 			name: "success",
@@ -561,13 +564,13 @@ func TestPluginVersion(t *testing.T) {
 					},
 				}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 			},
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, _ *Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
 				assert.Equal(t, "1.2.3", result.CurrentVersion)
 				assert.True(t, result.Dirty)
 				assert.Equal(t, []string{"call/" + protocol.MethodInitialize, "call/" + protocol.MethodVersion}, conn.LifecycleCalls)
@@ -589,13 +592,13 @@ func TestPluginVersion(t *testing.T) {
 					},
 				}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 			},
 			checkError: func(t *testing.T, err error) {
 				require.ErrorIs(t, err, errCall)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, result *protocol.VersionResult, _ *TestDoubleConnection) {
+			checkResult: func(t *testing.T, _ *Plugin, result *protocol.VersionResult, _ *TestDoubleConnection) {
 				assert.Nil(t, result)
 			},
 		},
@@ -603,9 +606,9 @@ func TestPluginVersion(t *testing.T) {
 			name:    "uninitialized",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
 			checkError: func(t *testing.T, err error) {
-				require.ErrorIs(t, err, plugin.ErrPluginNotInitialized)
+				require.ErrorIs(t, err, ErrPluginNotInitialized)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, _ *Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
 				assert.Nil(t, result)
 				assert.Empty(t, conn.LifecycleCalls)
 			},
@@ -613,14 +616,14 @@ func TestPluginVersion(t *testing.T) {
 		{
 			name:    "after shutdown",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 				p.Shutdown(t.Context())
 			},
 			checkError: func(t *testing.T, err error) {
-				require.ErrorIs(t, err, plugin.ErrPluginShutdown)
+				require.ErrorIs(t, err, ErrPluginShutdown)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, _ *Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
 				assert.Nil(t, result)
 				assert.NotContains(t, conn.LifecycleCalls, "call/"+protocol.MethodVersion)
 			},
@@ -628,13 +631,13 @@ func TestPluginVersion(t *testing.T) {
 		{
 			name:    "after close",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Close())
 			},
 			checkError: func(t *testing.T, err error) {
-				require.ErrorIs(t, err, plugin.ErrPluginAlreadyClosed)
+				require.ErrorIs(t, err, ErrPluginAlreadyClosed)
 			},
-			checkResult: func(t *testing.T, _ *plugin.Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
+			checkResult: func(t *testing.T, _ *Plugin, result *protocol.VersionResult, conn *TestDoubleConnection) {
 				assert.Nil(t, result)
 				assert.NotContains(t, conn.LifecycleCalls, "call/"+protocol.MethodVersion)
 			},
@@ -646,8 +649,9 @@ func TestPluginVersion(t *testing.T) {
 			t.Parallel()
 
 			conn := tt.newConn(t)
-			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			c := client.NewClient(p, client.WithConnection(conn))
+			p.client = c
 
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
@@ -674,7 +678,7 @@ func TestPluginIsVersionProvider(t *testing.T) {
 	tests := []struct {
 		name              string
 		newConn           func(t *testing.T) *TestDoubleConnection
-		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		setupPrecondition func(t *testing.T, p *Plugin)
 		checkResult       func(t *testing.T, isVersionProvider bool)
 	}{
 		{
@@ -699,7 +703,7 @@ func TestPluginIsVersionProvider(t *testing.T) {
 					},
 				}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 			},
 			checkResult: func(t *testing.T, isVersionProvider bool) {
@@ -719,7 +723,7 @@ func TestPluginIsVersionProvider(t *testing.T) {
 					},
 				}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 			},
 			checkResult: func(t *testing.T, isVersionProvider bool) {
@@ -729,7 +733,7 @@ func TestPluginIsVersionProvider(t *testing.T) {
 		{
 			name:    "after shutdown",
 			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 				p.Shutdown(t.Context())
 			},
@@ -742,7 +746,7 @@ func TestPluginIsVersionProvider(t *testing.T) {
 			newConn: func(_ *testing.T) *TestDoubleConnection {
 				return &TestDoubleConnection{}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Close())
 			},
 			checkResult: func(t *testing.T, isVersionProvider bool) {
@@ -756,8 +760,9 @@ func TestPluginIsVersionProvider(t *testing.T) {
 			t.Parallel()
 
 			conn := tt.newConn(t)
-			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			c := client.NewClient(p, client.WithConnection(conn))
+			p.client = c
 
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
@@ -778,7 +783,7 @@ func TestPluginIsBuildProvider(t *testing.T) {
 	tests := []struct {
 		name              string
 		newConn           func(t *testing.T) *TestDoubleConnection
-		setupPrecondition func(t *testing.T, p *plugin.Plugin)
+		setupPrecondition func(t *testing.T, p *Plugin)
 		checkResult       func(t *testing.T, isBuildProvider bool)
 	}{
 		{
@@ -803,7 +808,7 @@ func TestPluginIsBuildProvider(t *testing.T) {
 					},
 				}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 			},
 			checkResult: func(t *testing.T, isBuildProvider bool) {
@@ -825,7 +830,7 @@ func TestPluginIsBuildProvider(t *testing.T) {
 					},
 				}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 			},
 			checkResult: func(t *testing.T, isBuildProvider bool) {
@@ -850,7 +855,7 @@ func TestPluginIsBuildProvider(t *testing.T) {
 					},
 				}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Initialize(t.Context(), defaultWorkspace, defaultVerbose))
 				p.Shutdown(t.Context())
 			},
@@ -863,7 +868,7 @@ func TestPluginIsBuildProvider(t *testing.T) {
 			newConn: func(_ *testing.T) *TestDoubleConnection {
 				return &TestDoubleConnection{}
 			},
-			setupPrecondition: func(t *testing.T, p *plugin.Plugin) {
+			setupPrecondition: func(t *testing.T, p *Plugin) {
 				require.NoError(t, p.Close())
 			},
 			checkResult: func(t *testing.T, isBuildProvider bool) {
@@ -877,8 +882,9 @@ func TestPluginIsBuildProvider(t *testing.T) {
 			t.Parallel()
 
 			conn := tt.newConn(t)
-			c := client.NewClient(nil, client.WithConnection(conn))
-			p := plugin.New(c, defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			c := client.NewClient(p, client.WithConnection(conn))
+			p.client = c
 
 			if tt.setupPrecondition != nil {
 				tt.setupPrecondition(t, p)
