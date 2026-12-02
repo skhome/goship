@@ -6,12 +6,11 @@ env:
 vars:
   DIST_DIR: dist
   BIN_NAME: goship
+  TOOL_DIR: ci/tools
   HOST_GOOS:
     sh: go env GOOS
   HOST_GOARCH:
     sh: go env GOARCH
-  GOLANGCI_LINT_VERSION: 2.15.0
-  GOLANGCI_LINT_BASENAME: golangci-lint-{{.GOLANGCI_LINT_VERSION}}-{{.HOST_GOOS}}-{{.HOST_GOARCH}}
 
 tasks:
   clean:
@@ -50,8 +49,8 @@ tasks:
     desc: run golangci-lint
     deps: ["ensure:golangci-lint"]
     cmds:
-      - ./assets/bin/golangci-lint config verify
-      - ./assets/bin/golangci-lint run --timeout 5m
+      - "{{.TOOL_DIR}}/bin/golangci-lint config verify"
+      - "{{.TOOL_DIR}}/bin/golangci-lint run --timeout 5m"
 
   lint:editorconfig:
     desc: run editorconfig-checker
@@ -68,8 +67,8 @@ tasks:
     desc: fix golangci-lint issues
     deps: ["ensure:golangci-lint"]
     cmds:
-      - ./assets/bin/golangci-lint config verify
-      - ./assets/bin/golangci-lint run --fix --timeout 5m
+      - "{{.TOOL_DIR}}/bin/golangci-lint config verify"
+      - "{{.TOOL_DIR}}/bin/golangci-lint run --fix --timeout 5m"
 
   lint:editorconfig:fix:
     desc: fix editorconfig-checker issues
@@ -104,6 +103,15 @@ tasks:
   ensure:golangci-lint:
     desc: ensure golangci-lint is installed
     internal: true
-    if: '[ ! -x ./assets/bin/golangci-lint ] || (./assets/bin/golangci-lint version | grep -Fqv "version {{.GOLANGCI_LINT_VERSION}}")'
+    vars:
+      VERSION: 2.15.0
+      REPOSITORY: "golangci/golangci-lint"
+      BASENAME: "golangci-lint-{{.VERSION}}"
+      TARGET: "{{.BASENAME}}-{{.HOST_GOOS}}-{{.HOST_GOARCH}}"
+      BASE_URL: "https://github.com/{{.REPOSITORY}}/releases/download/v{{.VERSION}}"
+    if: '[ ! -x {{.TOOL_DIR}}/bin/golangci-lint ] || ( {{.TOOL_DIR}}/bin/golangci-lint version | grep -Fqv "version {{.GOLANGCI_LINT_VERSION}}" )'
     cmds:
-      - curl -fsSL "https://github.com/golangci/golangci-lint/releases/download/v{{.GOLANGCI_LINT_VERSION}}/{{.GOLANGCI_LINT_BASENAME}}.tar.gz" | tar -C assets/bin --strip-components 1 -xz "{{.GOLANGCI_LINT_BASENAME}}/golangci-lint"
+      - mkdir -p "{{.TOOL_DIR}}/{{.BASENAME}}"
+      - curl --fail --silent --show-error --location --output-dir "{{.TOOL_DIR}}/{{.BASENAME}}" --remote-name "{{.BASE_URL}}/{{.TARGET}}.tar.gz"
+      - gh attestation verify "{{.TOOL_DIR}}/{{.BASENAME}}/{{.TARGET}}.tar.gz" --repo "{{.REPOSITORY}}"
+      - tar xzf "{{.TOOL_DIR}}/{{.BASENAME}}/{{.TARGET}}.tar.gz" --directory "{{.TOOL_DIR}}/bin" --strip-components 1 "{{.TARGET}}/golangci-lint"
