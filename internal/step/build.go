@@ -34,7 +34,7 @@ type BuildStep struct {
 // NewBuildStep implements [ProviderFunc].
 func NewBuildStep(settings *cli.EnvSettings, plugins []any, pipelineContext *PipelineContext) Step {
 	step := &BuildStep{
-		log:     settings.Logger().With(slog.String("step", "build")),
+		log:     settings.Logger(),
 		context: pipelineContext,
 	}
 	for _, p := range plugins {

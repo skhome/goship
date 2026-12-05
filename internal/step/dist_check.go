@@ -34,7 +34,7 @@ type DistCheckStep struct {
 // NewDistCheckStep implements [ProviderFunc].
 func NewDistCheckStep(settings *cli.EnvSettings, _ []any, pipelineContext *PipelineContext) Step {
 	return &DistCheckStep{
-		log:      settings.Logger().With(slog.String("step", "dist")),
+		log:      settings.Logger(),
 		fs:       settings.Fs,
 		snapshot: settings.Snapshot,
 		distDir:  resolveDistDir(settings.Workspace, settings.Config.DistDir),

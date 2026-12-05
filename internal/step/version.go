@@ -36,7 +36,7 @@ type DetectVersionStep struct {
 // NewDetectVersionStep implements [ProviderFunc].
 func NewDetectVersionStep(settings *cli.EnvSettings, plugins []any, results *PipelineContext) Step {
 	step := &DetectVersionStep{
-		log:      settings.Logger().With(slog.String("step", "version")),
+		log:      settings.Logger(),
 		settings: settings,
 		context:  results,
 	}
