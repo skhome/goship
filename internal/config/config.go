@@ -15,14 +15,19 @@ const (
 // Config is the decoded contents of a goship config file.
 type Config struct {
 	Version int            `toml:"version" yaml:"version"`
+	Project string         `toml:"project" yaml:"project"`
 	DistDir string         `toml:"dist"    yaml:"dist"`
 	Plugins []PluginConfig `toml:"plugins" yaml:"plugins"`
 }
 
 // ResolveDefaults fills in defaults for unset properties in the configuration.
-func (c *Config) ResolveDefaults() {
+// The workspace is used to derive the project name when none is configured.
+func (c *Config) ResolveDefaults(workspace string) {
 	if c.Version == 0 {
 		c.Version = supportedVersion
+	}
+	if c.Project == "" {
+		c.Project = filepath.Base(workspace)
 	}
 	if c.DistDir == "" {
 		c.DistDir = defaultDistDir

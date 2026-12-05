@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"maps"
+	"slices"
 
 	"github.com/skhome/goship/api/plugin/protocol"
 )
@@ -24,9 +26,10 @@ func (p *Plugin) Handle(ctx context.Context, method string, jsonParams *json.Raw
 // Log implements the [protocol.MethodLog] method for logging messages from the plugin.
 func (p *Plugin) Log(ctx context.Context, params protocol.LogParams) {
 	lvl := toSlogLevels(params.Level)
-	var attrs []any
-	for key, value := range params.Attrs {
-		attrs = append(attrs, slog.Any(key, value))
+	keys := slices.Sorted(maps.Keys(params.Attrs))
+	attrs := make([]any, 0, len(keys))
+	for _, key := range keys {
+		attrs = append(attrs, slog.Any(key, params.Attrs[key]))
 	}
 	p.log.Log(ctx, lvl, params.Message, attrs...) // nolint:sloglint // message is from plugin, so we don't control it
 }

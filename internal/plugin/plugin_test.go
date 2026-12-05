@@ -64,6 +64,7 @@ func TestPluginInitialize(t *testing.T) {
 
 	tests := []struct {
 		name              string
+		project           string
 		newConn           func(t *testing.T) *TestDoubleConnection
 		setupPrecondition func(t *testing.T, p *Plugin)
 		checkError        func(t *testing.T, err error)
@@ -101,6 +102,19 @@ func TestPluginInitialize(t *testing.T) {
 				require.True(t, ok)
 				assert.Equal(t, &protocol.PluginInfo{Name: "test-plugin", Version: "1.2.3"}, res.PluginInfo)
 				assert.Equal(t, protocol.PluginCapabilities{BuildProvider: true}, res.Capabilities)
+			},
+		},
+		{
+			name:    "initialize forwards the project name",
+			project: "myapp",
+			newConn: func(_ *testing.T) *TestDoubleConnection { return &TestDoubleConnection{} },
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err)
+			},
+			checkResult: func(t *testing.T, _ *Plugin, conn *TestDoubleConnection) {
+				params, ok := conn.LastParams.(*protocol.InitializeParams)
+				require.True(t, ok)
+				assert.Equal(t, "myapp", params.Project)
 			},
 		},
 		{
@@ -172,7 +186,7 @@ func TestPluginInitialize(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
-			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, tt.project, nil, slog.New(slog.DiscardHandler))
 			c := client.NewClient(p, client.WithConnection(conn))
 			p.client = c
 			if tt.setupPrecondition != nil {
@@ -275,7 +289,7 @@ func TestPluginShutdown(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
-			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, "", nil, slog.New(slog.DiscardHandler))
 			c := client.NewClient(p, client.WithConnection(conn))
 			p.client = c
 			if tt.setupPrecondition != nil {
@@ -361,7 +375,7 @@ func TestPluginExit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			conn := tt.newConn(t)
-			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, "", nil, slog.New(slog.DiscardHandler))
 			c := client.NewClient(p, client.WithConnection(conn))
 			p.client = c
 			if tt.setupPrecondition != nil {
@@ -516,7 +530,7 @@ func TestPluginClose(t *testing.T) {
 					return tt.onClose()
 				}
 			}
-			p := newPlugin(nil, onClose, slog.New(slog.DiscardHandler))
+			p := newPlugin(nil, "", onClose, slog.New(slog.DiscardHandler))
 			c := client.NewClient(p, client.WithConnection(conn))
 			p.client = c
 			if tt.setupPrecondition != nil {
@@ -649,7 +663,7 @@ func TestPluginVersion(t *testing.T) {
 			t.Parallel()
 
 			conn := tt.newConn(t)
-			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, "", nil, slog.New(slog.DiscardHandler))
 			c := client.NewClient(p, client.WithConnection(conn))
 			p.client = c
 
@@ -760,7 +774,7 @@ func TestPluginIsVersionProvider(t *testing.T) {
 			t.Parallel()
 
 			conn := tt.newConn(t)
-			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, "", nil, slog.New(slog.DiscardHandler))
 			c := client.NewClient(p, client.WithConnection(conn))
 			p.client = c
 
@@ -882,7 +896,7 @@ func TestPluginIsBuildProvider(t *testing.T) {
 			t.Parallel()
 
 			conn := tt.newConn(t)
-			p := newPlugin(defaultConfig, nil, slog.New(slog.DiscardHandler))
+			p := newPlugin(defaultConfig, "", nil, slog.New(slog.DiscardHandler))
 			c := client.NewClient(p, client.WithConnection(conn))
 			p.client = c
 

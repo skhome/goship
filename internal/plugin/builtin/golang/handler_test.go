@@ -1,6 +1,7 @@
-package golang_test
+package golang
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/sourcegraph/jsonrpc2"
@@ -9,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/skhome/goship/api/plugin/protocol"
-	"github.com/skhome/goship/internal/plugin/builtin/golang"
 )
 
 func TestInitialize(t *testing.T) {
@@ -22,10 +22,10 @@ func TestInitialize(t *testing.T) {
 		setup       func(t *testing.T, fs afero.Fs)
 		params      *protocol.InitializeParams
 		checkError  func(t *testing.T, err error)
-		checkResult func(t *testing.T, res *protocol.InitializeResult)
+		checkResult func(t *testing.T, res *protocol.InitializeResult, plugin *Plugin)
 	}{
 		{
-			name: "success",
+			name: "basic initialize",
 			setup: func(t *testing.T, fs afero.Fs) {
 				require.NoError(t, fs.MkdirAll(defaultWorkspace, 0o755))
 			},
@@ -33,11 +33,55 @@ func TestInitialize(t *testing.T) {
 			checkError: func(t *testing.T, err error) {
 				require.NoError(t, err, "Initialize should not return an error")
 			},
-			checkResult: func(t *testing.T, res *protocol.InitializeResult) {
+			checkResult: func(t *testing.T, res *protocol.InitializeResult, _ *Plugin) {
 				require.NotNil(t, res, "result must be returned")
 				require.NotNil(t, res.PluginInfo, "plugin info must be set")
-				assert.Equal(t, golang.Name, res.PluginInfo.Name)
+				assert.Equal(t, Name, res.PluginInfo.Name)
 				assert.True(t, res.Capabilities.BuildProvider, "build provider capability must be declared")
+			},
+		},
+		{
+			name: "initialize without config gets a default build",
+			setup: func(t *testing.T, fs afero.Fs) {
+				require.NoError(t, fs.MkdirAll(defaultWorkspace, 0o755))
+			},
+			params: &protocol.InitializeParams{WorkspacePath: defaultWorkspace},
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err, "Initialize should not return an error")
+			},
+			checkResult: func(t *testing.T, res *protocol.InitializeResult, plugin *Plugin) {
+				require.NotNil(t, res, "result must be returned")
+				require.NotNil(t, plugin.config, "plugin config must be initialized")
+				assert.Len(t, plugin.config.Builds, 1, "expected a synthesized default build")
+			},
+		},
+		{
+			name: "initialize with project seeds the build binary name",
+			setup: func(t *testing.T, fs afero.Fs) {
+				require.NoError(t, fs.MkdirAll(defaultWorkspace, 0o755))
+			},
+			params: &protocol.InitializeParams{WorkspacePath: defaultWorkspace, Project: "myapp"},
+			checkError: func(t *testing.T, err error) {
+				require.NoError(t, err, "Initialize should not return an error")
+			},
+			checkResult: func(t *testing.T, _ *protocol.InitializeResult, plugin *Plugin) {
+				require.NotNil(t, plugin.config, "plugin config must be initialized")
+				require.Len(t, plugin.config.Builds, 1)
+				assert.Equal(t, "myapp", plugin.config.Builds[0].Binary)
+			},
+		},
+		{
+			name: "invalid configuration",
+			setup: func(t *testing.T, fs afero.Fs) {
+				require.NoError(t, fs.MkdirAll(defaultWorkspace, 0o755))
+			},
+			params: &protocol.InitializeParams{WorkspacePath: defaultWorkspace, Config: []any{1, 2, 3}},
+			checkError: func(t *testing.T, err error) {
+				require.Error(t, err, "Initialize must reject an invalid config")
+				var respErr protocol.ResponseError
+				require.ErrorAs(t, err, &respErr, "error must be a protocol response error")
+				assert.Equal(t, protocol.ErrorCode(jsonrpc2.CodeInvalidParams), respErr.Code)
+				assert.Equal(t, "invalid plugin configuration", respErr.Message)
 			},
 		},
 		{
@@ -74,8 +118,8 @@ func TestInitialize(t *testing.T) {
 				tt.setup(t, fs)
 			}
 
-			h := golang.NewPluginHandler(fs)
-			res, err := h.Initialize(t.Context(), tt.params)
+			plugin := &Plugin{fs: fs}
+			res, err := plugin.Initialize(t.Context(), tt.params)
 
 			if tt.checkError != nil {
 				tt.checkError(t, err)
@@ -83,21 +127,154 @@ func TestInitialize(t *testing.T) {
 				require.NoError(t, err, "Initialize should not return an error")
 			}
 			if tt.checkResult != nil {
-				tt.checkResult(t, res)
+				tt.checkResult(t, res, plugin)
 			}
 		})
 	}
 }
 
-func TestBuild(t *testing.T) {
+func TestCreateBuildJobs(t *testing.T) {
 	t.Parallel()
 
-	fs := afero.NewMemMapFs()
-	h := golang.NewPluginHandler(fs)
+	tests := []struct {
+		name        string
+		build       Build
+		setup       func(t *testing.T, build *Build)
+		checkResult func(t *testing.T, jobs []BuildJob)
+	}{
+		{
+			name: "duplicate flags from the user config are dropped",
+			build: Build{
+				Command: "build",
+				Tool:    "go",
+				Binary:  "app",
+				Flags:   []string{"-tags=x", "-ldflags=-s", "-gcflags=-N", "-race", "-v"},
+				Tags:    []string{"tag1", "tag2"},
+				Gcflags: []string{"-N"},
+				Targets: []Target{{Goos: "linux", Goarch: "amd64"}},
+			},
+			checkResult: func(t *testing.T, jobs []BuildJob) {
+				require.Len(t, jobs, 1)
+				assert.Equal(
+					t,
+					[]string{"go", "build", "-race", "-v", "-o", "/dist/linux-amd64/app", "-tags", "tag1,tag2", "-gcflags", "-N", "-ldflags", "-s -w -X main.builtBy=goship"},
+					jobs[0].Cmd.Args,
+				)
+				assert.Equal(t, protocol.Artifact{
+					Name:   "app",
+					Path:   "/dist/linux-amd64/app",
+					OS:     "linux",
+					Arch:   "amd64",
+					Target: "linux-amd64",
+					Type:   protocol.ArtifactTypeBinary,
+				}, jobs[0].Artifact)
+			},
+		},
+		{
+			name: "one job per target with correct association",
+			build: Build{
+				Command: "build",
+				Tool:    "go",
+				Binary:  "app",
+				Flags:   []string{"-tags=x", "-ldflags=-s", "-race"},
+				Tags:    []string{"tag1", "tag2"},
+				Goos:    []Goos{"linux", "windows"},
+				Goarch:  []Goarch{"amd64"},
+			},
+			checkResult: func(t *testing.T, jobs []BuildJob) {
+				require.Len(t, jobs, 2)
+				assert.Equal(t, Target{Goos: "linux", Goarch: "amd64", Goamd64: "v1"}, jobs[0].Target)
+				assert.Equal(t, Target{Goos: "windows", Goarch: "amd64", Goamd64: "v1"}, jobs[1].Target)
+			},
+		},
+		{
+			name: "commands are prepared per target",
+			build: Build{
+				Command: "build",
+				Tool:    "go",
+				Binary:  "app",
+				Dir:     "cmd/app",
+				Main:    "./main",
+				Env:     []string{"FOO=bar"},
+				Flags:   []string{"-tags=x", "-ldflags=-s"},
+				Tags:    []string{"tag1", "tag2"},
+				Gcflags: []string{"-N"},
+				Ldflags: []string{"-s -w"},
+				Targets: []Target{
+					{Goos: "linux", Goarch: "amd64", Goamd64: "v1"},
+					{Goos: "windows", Goarch: "amd64", Goamd64: "v1"},
+				},
+			},
+			checkResult: func(t *testing.T, jobs []BuildJob) {
+				require.Len(t, jobs, 2)
 
-	require.NotNil(t, h.Build, "build handler must be wired")
+				linux := jobs[0].Cmd
+				assert.Equal(t, "go", filepath.Base(linux.Path))
+				assert.Equal(t, []string{"go", "build"}, linux.Args[:2])
+				assert.Contains(t, linux.Args, "/dist/linux-amd64-v1/app")
+				assert.Equal(t, "/workspace/cmd/app", linux.Dir)
+				assert.Contains(t, linux.Env, "FOO=bar")
+				assert.Equal(t, []string{"GOOS=linux", "GOARCH=amd64", "GOAMD64=v1"}, linux.Env[len(linux.Env)-3:])
 
-	result, err := h.Build(t.Context(), &protocol.BuildParams{DistDir: "/tmp/goship-dist"})
-	require.NoError(t, err, "Build should not return an error")
-	require.Equal(t, &protocol.BuildResult{}, result)
+				windows := jobs[1].Cmd
+				assert.Equal(t, "go", filepath.Base(windows.Path))
+				assert.Contains(t, windows.Args, "/dist/windows-amd64-v1/app.exe")
+				assert.Equal(t, "/workspace/cmd/app", windows.Dir)
+				assert.Equal(t, []string{"GOOS=windows", "GOARCH=amd64", "GOAMD64=v1"}, windows.Env[len(windows.Env)-3:])
+
+				assert.Equal(t, "app", jobs[0].Artifact.Name)
+				assert.Equal(t, "app.exe", jobs[1].Artifact.Name)
+				assert.Equal(t, "linux-amd64-v1", jobs[0].Artifact.Target)
+				assert.Equal(t, "windows-amd64-v1", jobs[1].Artifact.Target)
+			},
+		},
+		{
+			name: "absolute build dir passes through",
+			build: Build{
+				Command: "build",
+				Tool:    "go",
+				Binary:  "app",
+				Dir:     "/absolute/dir",
+				Targets: []Target{{Goos: "linux", Goarch: "amd64"}},
+			},
+			checkResult: func(t *testing.T, jobs []BuildJob) {
+				require.Len(t, jobs, 1)
+				assert.Equal(t, "/absolute/dir", jobs[0].Cmd.Dir)
+			},
+		},
+		{
+			name: "empty target list produces no jobs",
+			build: Build{
+				Command: "build",
+				Tool:    "go",
+				Binary:  "app",
+				Targets: []Target{},
+			},
+			setup: func(_ *testing.T, _ *Build) {},
+			checkResult: func(t *testing.T, jobs []BuildJob) {
+				assert.Empty(t, jobs)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if tt.setup != nil {
+				tt.setup(t, &tt.build)
+			} else {
+				tt.build.ResolveDefaults("")
+			}
+			plugin := &Plugin{workspace: "/workspace"}
+			jobs := plugin.createBuildJobs(t.Context(), tt.build, "/dist")
+			for i := range jobs {
+				require.NotNil(t, jobs[i].Stdout)
+				require.NotNil(t, jobs[i].Stderr)
+				assert.Same(t, jobs[i].Stdout, jobs[i].Cmd.Stdout)
+				assert.Same(t, jobs[i].Stderr, jobs[i].Cmd.Stderr)
+			}
+			tt.checkResult(t, jobs)
+		})
+	}
 }

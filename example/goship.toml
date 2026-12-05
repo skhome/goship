@@ -1,8 +1,0 @@
-version = 1
-
-[[plugins]]
-name = "go"
-path = "./dist/plugins/go"
-id = "project"
-main = "./cmd/main.go"
-binary = "goship"

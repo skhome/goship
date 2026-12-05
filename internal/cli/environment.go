@@ -90,7 +90,7 @@ func (s *EnvSettings) initializeConfig() error {
 	if err != nil {
 		return err
 	}
-	cfg.ResolveDefaults()
+	cfg.ResolveDefaults(s.Workspace)
 	if err := cfg.Validate(); err != nil {
 		return err
 	}

@@ -16,21 +16,24 @@ func TestResolveDefaults(t *testing.T) {
 		checkResult func(t *testing.T, conf *config.Config)
 	}{
 		{
-			name:   "blank config gets version and dist dir",
+			name:   "blank config gets version, dist dir and project name",
 			config: &config.Config{},
 			checkResult: func(t *testing.T, conf *config.Config) {
 				assert.Equal(t, 1, conf.Version)
 				assert.Equal(t, "dist", conf.DistDir)
+				assert.Equal(t, "workspace", conf.Project)
 			},
 		},
 		{
 			name: "explicit values are preserved",
 			config: &config.Config{
 				Version: 1,
+				Project: "myapp",
 				DistDir: "out",
 			},
 			checkResult: func(t *testing.T, conf *config.Config) {
 				assert.Equal(t, 1, conf.Version)
+				assert.Equal(t, "myapp", conf.Project)
 				assert.Equal(t, "out", conf.DistDir)
 			},
 		},
@@ -79,7 +82,7 @@ func TestResolveDefaults(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			tt.config.ResolveDefaults()
+			tt.config.ResolveDefaults("/workspace")
 			if tt.checkResult != nil {
 				tt.checkResult(t, tt.config)
 			}
@@ -134,7 +137,7 @@ func TestValidate(t *testing.T) {
 			name:   "config is valid after resolving defaults",
 			config: &config.Config{DistDir: "./out//"},
 			checkResult: func(t *testing.T, conf *config.Config) {
-				conf.ResolveDefaults()
+				conf.ResolveDefaults("/workspace")
 				require.NoError(t, conf.Validate())
 			},
 		},

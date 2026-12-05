@@ -3,8 +3,18 @@ package protocol
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"sync"
 )
+
+// ErrNotifierNotSet is returned when a plugin tries to send a message to the
+// host but the handler was never connected to an outbound connection.
+var ErrNotifierNotSet = errors.New("plugin notifier not set")
+
+// NotifierFunc sends a single JSON-RPC message to the host. The server wires
+// it to the outbound connection when the handler is served.
+type NotifierFunc func(ctx context.Context, method string, params any) error
 
 // ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 // ┃                   Lifecycle Messages                    ┃
@@ -42,6 +52,7 @@ type Handler struct {
 
 	initialized bool
 	shutdown    bool
+	notifier    NotifierFunc
 	lock        sync.Mutex
 }
 
@@ -151,4 +162,72 @@ func (h *Handler) CreatePluginCapabilities() PluginCapabilities {
 		capabilities.BuildProvider = true
 	}
 	return capabilities
+}
+
+// SetNotifier sets the outbound notifier used by [Handler.Notify] and
+// [Handler.Log] to send messages to the host. The server calls it when the
+// handler is served; handlers that are served without a connection keep the
+// notifier unset and [Handler.Notify] returns [ErrNotifierNotSet].
+func (h *Handler) SetNotifier(notifier NotifierFunc) {
+	h.lock.Lock()
+	h.notifier = notifier
+	h.lock.Unlock()
+}
+
+// Notify sends a single JSON-RPC notification to the host. It returns
+// [ErrNotifierNotSet] when the handler is not connected to a host.
+func (h *Handler) Notify(ctx context.Context, method string, params any) error {
+	h.lock.Lock()
+	notifier := h.notifier
+	h.lock.Unlock()
+
+	if notifier == nil {
+		return ErrNotifierNotSet
+	}
+	return notifier(ctx, method, params)
+}
+
+// Log sends a [MethodLog] notification to the host, forwarding a log message
+// from the plugin to the host's logging.
+func (h *Handler) Log(ctx context.Context, level slog.Level, message string, attrs ...slog.Attr) {
+	params := LogParams{
+		Level:   fromSlogLevel(level),
+		Message: message,
+		Attrs:   make(map[string]any, len(attrs)),
+	}
+	for _, attr := range attrs {
+		params.Attrs[attr.Key] = attr.Value.Any()
+	}
+	_ = h.Notify(ctx, MethodLog, params)
+}
+
+func (h *Handler) Error(ctx context.Context, message string, attrs ...slog.Attr) {
+	h.Log(ctx, slog.LevelError, message, attrs...)
+}
+
+func (h *Handler) Warn(ctx context.Context, message string, attrs ...slog.Attr) {
+	h.Log(ctx, slog.LevelWarn, message, attrs...)
+}
+
+func (h *Handler) Info(ctx context.Context, message string, attrs ...slog.Attr) {
+	h.Log(ctx, slog.LevelInfo, message, attrs...)
+}
+
+func (h *Handler) Debug(ctx context.Context, message string, attrs ...slog.Attr) {
+	h.Log(ctx, slog.LevelDebug, message, attrs...)
+}
+
+func fromSlogLevel(level slog.Level) LogLevel {
+	switch level {
+	case slog.LevelDebug:
+		return LogLevelDebug
+	case slog.LevelInfo:
+		return LogLevelInfo
+	case slog.LevelWarn:
+		return LogLevelWarn
+	case slog.LevelError:
+		return LogLevelError
+	default:
+		return LogLevelInfo
+	}
 }

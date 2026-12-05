@@ -46,6 +46,7 @@ type Plugin struct {
 	log           *slog.Logger
 	onClose       func() error
 	config        any
+	project       string
 	info          *protocol.PluginInfo
 	capabilities  protocol.PluginCapabilities
 	isInitialized bool
@@ -59,9 +60,10 @@ type PluginCloseFunc func() error
 
 // newPlugin creates a new Plugin for communicating with a plugin client.
 // logger must not be nil, config and onClose may be nil.
-func newPlugin(config any, onClose PluginCloseFunc, logger *slog.Logger) *Plugin {
+func newPlugin(config any, project string, onClose PluginCloseFunc, logger *slog.Logger) *Plugin {
 	return &Plugin{
 		config:        config,
+		project:       project,
 		onClose:       onClose,
 		log:           logger,
 		isInitialized: false,
@@ -91,6 +93,7 @@ func (p *Plugin) Initialize(ctx context.Context, workspace string, verbose bool)
 		ProcessID:     &processID,
 		HostInfo:      &protocol.HostInfo{Name: "goship"}, // TODO: pass version
 		WorkspacePath: workspace,
+		Project:       p.project,
 		Verbose:       verbose,
 		Config:        p.config,
 	}

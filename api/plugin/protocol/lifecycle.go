@@ -28,6 +28,8 @@ type InitializeParams struct {
 	HostInfo *HostInfo `json:"hostInfo,omitempty"`
 	// WorkspacePath is the root of the workspace that goship is executed in.
 	WorkspacePath string `json:"workspacePath,omitempty"`
+	// Project is the name of the project that goship is building.
+	Project string `json:"project,omitempty"`
 	// Config contains the configuration values for this plugin from the global configuration.
 	Config any `json:"config,omitempty"`
 	// Verbose indicates that the host is running in verbose mode.

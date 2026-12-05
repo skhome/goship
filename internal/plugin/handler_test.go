@@ -117,6 +117,27 @@ func TestPluginLog(t *testing.T) {
 			},
 		},
 		{
+			name: "attrs are emitted in sorted key order",
+			params: protocol.LogParams{
+				Level:   protocol.LogLevelInfo,
+				Message: "hello world",
+				Attrs:   map[string]any{"goos": "linux", "goarch": "arm64", "name": "goship", "path": "."},
+			},
+			checkResult: func(t *testing.T, conn *TestDoubleConnection, h *testSlogHandler) {
+				idx := slices.IndexFunc(h.records, func(r slog.Record) bool {
+					return r.Message == "hello world"
+				})
+				require.NotEqual(t, -1, idx, "expected an info record for \"hello world\"")
+				var keys []string
+				h.records[idx].Attrs(func(attr slog.Attr) bool {
+					keys = append(keys, attr.Key)
+					return true
+				})
+				assert.Equal(t, []string{"goarch", "goos", "name", "path"}, keys)
+				assert.Empty(t, conn.LifecycleCalls)
+			},
+		},
+		{
 			name:   "no attrs",
 			params: protocol.LogParams{Level: protocol.LogLevelInfo, Message: "bare message"},
 			checkResult: func(t *testing.T, conn *TestDoubleConnection, h *testSlogHandler) {
@@ -135,7 +156,7 @@ func TestPluginLog(t *testing.T) {
 			t.Parallel()
 			conn := &TestDoubleConnection{}
 			h := &testSlogHandler{}
-			p := newPlugin(nil, nil, slog.New(h))
+			p := newPlugin(nil, "", nil, slog.New(h))
 			c := client.NewClient(p, client.WithConnection(conn))
 			p.client = c
 			p.Log(t.Context(), tt.params)

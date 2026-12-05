@@ -47,7 +47,7 @@ func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.Pr
 		plogger := logger.With(slog.String("plugin", pc.Name))
 		if pc.External != nil {
 			var err error
-			p, err = plugin.NewExternalPlugin(ctx, pc.Extra, pc.External.Command, pc.External.Args, plogger)
+			p, err = plugin.NewExternalPlugin(ctx, pc.Extra, settings.Config.Project, pc.External.Command, pc.External.Args, plogger)
 			if err != nil {
 				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
@@ -56,7 +56,7 @@ func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.Pr
 			if err != nil {
 				return nil, errors.Join(err, pipeline.Shutdown(ctx))
 			}
-			p = plugin.NewBuiltinPlugin(ctx, pc.Extra, handler, plogger)
+			p = plugin.NewBuiltinPlugin(ctx, pc.Extra, settings.Config.Project, handler, plogger)
 		}
 		plugins = append(plugins, p)
 		pipeline.plugins = append(pipeline.plugins, p) // store lifecycle reference

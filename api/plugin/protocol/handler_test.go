@@ -327,3 +327,67 @@ func TestHandleBuild(t *testing.T) {
 		})
 	}
 }
+
+func TestNotify(t *testing.T) {
+	t.Parallel()
+
+	type call struct {
+		method string
+		params any
+	}
+
+	tests := []struct {
+		name        string
+		setup       func(t *testing.T, h *protocol.Handler, calls *[]call)
+		method      string
+		params      any
+		checkError  func(t *testing.T, err error)
+		checkResult func(t *testing.T, calls []call)
+	}{
+		{
+			name:   "notify without a notifier returns ErrNotifierNotSet",
+			method: protocol.MethodLog,
+			params: protocol.LogParams{Message: "hello"},
+			checkError: func(t *testing.T, err error) {
+				require.ErrorIs(t, err, protocol.ErrNotifierNotSet)
+			},
+			checkResult: func(t *testing.T, calls []call) {
+				assert.Empty(t, calls)
+			},
+		},
+		{
+			name: "notify forwards method and params to the notifier",
+			setup: func(_ *testing.T, h *protocol.Handler, calls *[]call) {
+				h.SetNotifier(func(_ context.Context, method string, params any) error {
+					*calls = append(*calls, call{method: method, params: params})
+					return nil
+				})
+			},
+			method:     "custom/method",
+			params:     map[string]any{"key": "value"},
+			checkError: func(t *testing.T, err error) { require.NoError(t, err) },
+			checkResult: func(t *testing.T, calls []call) {
+				require.Len(t, calls, 1)
+				assert.Equal(t, "custom/method", calls[0].method)
+				assert.Equal(t, map[string]any{"key": "value"}, calls[0].params)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			h := &protocol.Handler{}
+			var calls []call
+			if tt.setup != nil {
+				tt.setup(t, h, &calls)
+			}
+
+			err := h.Notify(t.Context(), tt.method, tt.params)
+
+			tt.checkError(t, err)
+			tt.checkResult(t, calls)
+		})
+	}
+}
