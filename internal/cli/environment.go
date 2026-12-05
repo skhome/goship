@@ -27,8 +27,9 @@ type EnvSettings struct {
 	CurrentVersion  string
 	PreviousVersion string
 
-	Clean    bool
-	Snapshot bool
+	Clean       bool
+	Snapshot    bool
+	Parallelism int
 
 	PluginRegistry plugin.BuiltInPluginRegistry
 
@@ -63,6 +64,7 @@ func (s *EnvSettings) AddFlags(fs *pflag.FlagSet) {
 func (s *EnvSettings) AddBuildFlags(fs *pflag.FlagSet) {
 	fs.BoolVar(&s.Clean, "clean", s.Clean, "Removes 'dist' directory before building")
 	fs.BoolVar(&s.Snapshot, "snapshot", s.Snapshot, "Create an unversioned snapshot build and skip all validation")
+	fs.IntVar(&s.Parallelism, "parallelism", s.Parallelism, "Maximum number of parallel workers to use for building artifacts")
 }
 
 // Initialize performs the full initialization exactly once: it sets up the logger,

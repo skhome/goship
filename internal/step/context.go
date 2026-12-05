@@ -7,6 +7,8 @@ type PipelineContext struct {
 	// DistDir is the resolved, validated, absolute path to the distribution directory,
 	// set by the DistCheckStep once it has confirmed the directory exists and is usable.
 	DistDir string
+	// Parallelism is the maximum number of parallel workers to use (e.g. for building artifacts).
+	Parallelism int
 }
 
 // NewPipelineContext creates an empty pipeline context.

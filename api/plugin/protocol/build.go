@@ -16,6 +16,9 @@ type BuildParams struct {
 	// directory where artifacts should be written.
 	// The host guarantees at request time that it exists, is a directory and is writable.
 	DistDir string `json:"distDir"`
+	// Parallelism is the maximum number of parallel workers a plugin may use.
+	// Zero means unspecified: plugins should fall back to their own default.
+	Parallelism int `json:"parallelism,omitempty"`
 }
 
 // ArtifactType categorizes a build artifact independent of the toolchain

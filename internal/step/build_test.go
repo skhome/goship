@@ -97,6 +97,22 @@ func TestBuildStep(t *testing.T) {
 				require.False(t, plugins[1].BuildCall, "build must not be called on a non-building plugin")
 				require.NotNil(t, plugins[0].BuildParams, "build must receive its parameters")
 				assert.Equal(t, "dist/", plugins[0].BuildParams.DistDir, "the dist dir from the pipeline context must be forwarded to the plugin")
+				assert.Equal(t, 0, plugins[0].BuildParams.Parallelism, "an unset parallelism must arrive as zero")
+			},
+		},
+		{
+			name: "parallelism is forwarded from the pipeline context",
+			plugins: []*TestDoubleBuildProvider{
+				{IsBuildProviderFn: func() bool { return true }, BuildFn: func(_ context.Context, _ *protocol.BuildParams) (*protocol.BuildResult, error) {
+					return &protocol.BuildResult{Artifacts: []protocol.Artifact{{Name: "artifact"}}}, nil
+				}},
+			},
+			setup: func(settings *cli.EnvSettings, _ context.CancelFunc) {
+				settings.Parallelism = 4
+			},
+			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider) {
+				require.NotNil(t, plugins[0].BuildParams, "build must receive its parameters")
+				assert.Equal(t, 4, plugins[0].BuildParams.Parallelism, "the parallelism from the pipeline context must be forwarded to the plugin")
 			},
 		},
 		{
@@ -132,6 +148,7 @@ func TestBuildStep(t *testing.T) {
 			// create the build step
 			pipelineContext := step.NewPipelineContext()
 			pipelineContext.DistDir = "dist/"
+			pipelineContext.Parallelism = settings.Parallelism
 			var plugins []any
 			for _, p := range tt.plugins {
 				plugins = append(plugins, p)

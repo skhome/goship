@@ -1,8 +1,11 @@
 package golang
 
 import (
+	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/sourcegraph/jsonrpc2"
 	"github.com/spf13/afero"
@@ -277,4 +280,57 @@ func TestCreateBuildJobs(t *testing.T) {
 			tt.checkResult(t, jobs)
 		})
 	}
+}
+
+func TestBuildCapsWorkersAtParallelism(t *testing.T) {
+	t.Parallel()
+
+	const parallelism = 2
+	const jobsPerBuild = 6
+
+	plugin := &Plugin{
+		workspace: "/workspace",
+		config: &Config{
+			Builds: []Build{{
+				Command: "build",
+				Tool:    "go",
+				Binary:  "app",
+				Targets: []Target{
+					{Goos: "linux", Goarch: "amd64"},
+					{Goos: "linux", Goarch: "arm64"},
+					{Goos: "windows", Goarch: "amd64"},
+					{Goos: "darwin", Goarch: "amd64"},
+					{Goos: "darwin", Goarch: "arm64"},
+					{Goos: "freebsd", Goarch: "amd64"},
+				},
+			}},
+		},
+	}
+
+	var (
+		mu   sync.Mutex
+		peak int
+		live int
+	)
+	plugin.run = func(_ *exec.Cmd) error {
+		mu.Lock()
+		live++
+		if live > peak {
+			peak = live
+		}
+		mu.Unlock()
+		time.Sleep(time.Millisecond)
+		mu.Lock()
+		live--
+		mu.Unlock()
+		return nil
+	}
+	jobs := plugin.createBuildJobs(t.Context(), plugin.config.Builds[0], "/dist")
+	require.Len(t, jobs, jobsPerBuild)
+
+	pool := NewJobExecutorPool(parallelism, plugin.run, &TestDoubleLogger{})
+	result, err := pool.Execute(t.Context(), jobs)
+	require.NoError(t, err)
+	require.Len(t, result, jobsPerBuild)
+	assert.LessOrEqual(t, peak, parallelism, "the pool must cap concurrency at the passed parallelism")
 }

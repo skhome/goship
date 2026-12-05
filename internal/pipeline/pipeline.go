@@ -37,6 +37,7 @@ func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.Pr
 	pipeline := new(Pipeline)
 	pipeline.settings = settings
 	pipeline.ctx = step.NewPipelineContext()
+	pipeline.ctx.Parallelism = settings.Parallelism
 
 	logger := settings.Logger()
 	var plugins []any

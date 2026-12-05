@@ -86,7 +86,7 @@ func (p *Plugin) Exit(_ context.Context) {
 
 // Build handles the `build/build` message for the plugin.
 func (p *Plugin) Build(ctx context.Context, params *protocol.BuildParams) (*protocol.BuildResult, error) {
-	pool := NewJobExecutorPool(0, p.run, p.handler)
+	pool := NewJobExecutorPool(params.Parallelism, p.run, p.handler)
 	var artifacts []protocol.Artifact
 	for i := range p.config.Builds {
 		build := p.config.Builds[i]

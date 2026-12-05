@@ -61,7 +61,10 @@ func (s *BuildStep) Execute(ctx context.Context) error {
 		}
 
 		s.log.DebugContext(ctx, "call build", slog.String("plugin", p.Name()))
-		result, err := p.Build(ctx, &protocol.BuildParams{DistDir: s.context.DistDir})
+		result, err := p.Build(ctx, &protocol.BuildParams{
+			DistDir:     s.context.DistDir,
+			Parallelism: s.context.Parallelism,
+		})
 		if err != nil {
 			return fmt.Errorf("build failed for plugin %q: %w", p.Name(), err)
 		}
