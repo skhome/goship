@@ -52,7 +52,6 @@ func (s *BuildStep) Execute(ctx context.Context) error {
 		return err
 	}
 
-	s.log.InfoContext(ctx, "building artifacts")
 	var totalArtifacts int
 	for _, p := range s.providers {
 		if !p.IsBuildProvider() {
@@ -60,7 +59,7 @@ func (s *BuildStep) Execute(ctx context.Context) error {
 			continue
 		}
 
-		s.log.DebugContext(ctx, "call build", slog.String("plugin", p.Name()))
+		s.log.InfoContext(ctx, "building artifacts", slog.String("plugin", p.Name()))
 		result, err := p.Build(ctx, &protocol.BuildParams{
 			DistDir:     s.context.DistDir,
 			Parallelism: s.context.Parallelism,

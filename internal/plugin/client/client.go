@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 
@@ -51,7 +52,33 @@ func (c *Client) Call(ctx context.Context, method string, params, result any) er
 	if c.conn == nil {
 		return ErrNotConnected
 	}
-	return c.conn.Call(ctx, method, params, result)
+	return toUserError(c.conn.Call(ctx, method, params, result))
+}
+
+// toUserError translates a JSON-RPC error response into a user-facing error.
+// The protocol-level error code is an implementation detail, so it is dropped:
+// the message becomes the error string, and the response data - if it decodes
+// to a string - is appended after a colon.
+func toUserError(err error) error {
+	var rpcErr *jsonrpc2.Error
+	if !errors.As(err, &rpcErr) {
+		return err
+	}
+	message := rpcErr.Message
+	if rpcErr.Data != nil {
+		var data string
+		if jsonErr := json.Unmarshal(*rpcErr.Data, &data); jsonErr == nil && data != "" {
+			message = rpcErr.Message + ": " + data
+		}
+	}
+	return remoteError(message)
+}
+
+// remoteError carries the user-facing message of a JSON-RPC error response.
+type remoteError string
+
+func (e remoteError) Error() string {
+	return string(e)
 }
 
 // Notify sends a JSON-RPC notification using the specified method and params.

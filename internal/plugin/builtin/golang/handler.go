@@ -63,6 +63,9 @@ func (p *Plugin) Initialize(_ context.Context, params *protocol.InitializeParams
 		return nil, protocol.NewResponseError(jsonrpc2.CodeInvalidParams, "invalid plugin configuration", err.Error())
 	}
 	cfg.ResolveDefaults(params.Project)
+	if err := cfg.Validate(); err != nil {
+		return nil, protocol.NewResponseError(jsonrpc2.CodeInvalidParams, "invalid plugin configuration", err.Error())
+	}
 	p.config = cfg
 
 	return &protocol.InitializeResult{

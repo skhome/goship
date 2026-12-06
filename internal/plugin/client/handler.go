@@ -42,7 +42,7 @@ func (c *Client) handle(ctx context.Context, _ *jsonrpc2.Conn, request *jsonrpc2
 		}
 	}
 	if err != nil {
-		if re, ok := errors.AsType[*protocol.ResponseError](err); ok {
+		if re, ok := errors.AsType[protocol.ResponseError](err); ok {
 			data, me := json.Marshal(re.Data)
 			if me != nil {
 				return nil, &jsonrpc2.Error{

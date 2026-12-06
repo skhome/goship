@@ -109,6 +109,55 @@ func TestInitialize(t *testing.T) {
 				assert.Equal(t, "workspace path doesn't exist", respErr.Message)
 			},
 		},
+		{
+			name: "duplicate build ids are rejected",
+			setup: func(t *testing.T, fs afero.Fs) {
+				require.NoError(t, fs.MkdirAll(defaultWorkspace, 0o755))
+			},
+			params: &protocol.InitializeParams{
+				WorkspacePath: defaultWorkspace,
+				Project:       "myapp",
+				Config: map[string]any{"builds": []any{
+					map[string]any{"id": "app"},
+					map[string]any{"id": "app"},
+				}},
+			},
+			checkError: func(t *testing.T, err error) {
+				require.Error(t, err, "Initialize must reject duplicate build ids")
+				var respErr protocol.ResponseError
+				require.ErrorAs(t, err, &respErr, "error must be a protocol response error")
+				assert.Equal(t, protocol.ErrorCode(jsonrpc2.CodeInvalidParams), respErr.Code)
+				assert.Equal(t, "invalid plugin configuration", respErr.Message)
+				data, ok := respErr.Data.(string)
+				require.True(t, ok, "error data must carry the validation details")
+				assert.Contains(t, data, `builds[1]: duplicate build id "app", first seen at builds[0]`)
+			},
+		},
+		{
+			name: "invalid target is rejected",
+			setup: func(t *testing.T, fs afero.Fs) {
+				require.NoError(t, fs.MkdirAll(defaultWorkspace, 0o755))
+			},
+			params: &protocol.InitializeParams{
+				WorkspacePath: defaultWorkspace,
+				Project:       "myapp",
+				Config: map[string]any{"builds": []any{
+					map[string]any{"targets": []any{
+						map[string]any{"goos": "plan9", "goarch": "amd64"},
+					}},
+				}},
+			},
+			checkError: func(t *testing.T, err error) {
+				require.Error(t, err, "Initialize must reject an invalid target")
+				var respErr protocol.ResponseError
+				require.ErrorAs(t, err, &respErr, "error must be a protocol response error")
+				assert.Equal(t, protocol.ErrorCode(jsonrpc2.CodeInvalidParams), respErr.Code)
+				assert.Equal(t, "invalid plugin configuration", respErr.Message)
+				data, ok := respErr.Data.(string)
+				require.True(t, ok, "error data must carry the validation details")
+				assert.Contains(t, data, `targets[0]: goos: unsupported goos "plan9"`)
+			},
+		},
 	}
 
 	for _, tt := range tests {

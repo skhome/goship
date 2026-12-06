@@ -8,7 +8,9 @@ type ResponseError struct {
 	Code ErrorCode `json:"code"`
 	// Message provides a short description of the error.
 	Message string `json:"message"`
-	// Data contains additional information about the error.
+	// Data contains additional information about the error. Plugins should put
+	// human-readable details (e.g. a string describing the concrete problem) in
+	// it; the host appends it to the message for user-facing error output.
 	Data any `json:"data,omitempty"`
 }
 
