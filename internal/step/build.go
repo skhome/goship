@@ -1,6 +1,7 @@
 package step
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -29,6 +30,7 @@ type BuildStep struct {
 	log       *slog.Logger
 	providers []BuildProvider
 	context   *PipelineContext
+	project   string
 }
 
 // NewBuildStep implements [ProviderFunc].
@@ -36,6 +38,7 @@ func NewBuildStep(settings *cli.EnvSettings, plugins []any, pipelineContext *Pip
 	step := &BuildStep{
 		log:     settings.Logger(),
 		context: pipelineContext,
+		project: settings.Config.Project,
 	}
 	for _, p := range plugins {
 		if bp, ok := p.(BuildProvider); ok {
@@ -60,9 +63,13 @@ func (s *BuildStep) Execute(ctx context.Context) error {
 		}
 
 		s.log.InfoContext(ctx, "building artifacts", slog.String("plugin", p.Name()))
+		template := s.context.TemplateModel
+		template.ProjectName = cmp.Or(template.ProjectName, s.project)
+		template.Dist = s.context.DistDir
 		result, err := p.Build(ctx, &protocol.BuildParams{
 			DistDir:     s.context.DistDir,
 			Parallelism: s.context.Parallelism,
+			Template:    template,
 		})
 		if err != nil {
 			return fmt.Errorf("build failed for plugin %q: %w", p.Name(), err)

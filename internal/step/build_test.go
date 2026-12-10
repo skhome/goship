@@ -55,11 +55,12 @@ var errBuildProviderFailed = errors.New("build provider failed")
 
 func TestBuildStep(t *testing.T) {
 	tests := []struct {
-		name        string
-		plugins     []*TestDoubleBuildProvider
-		setup       func(settings *cli.EnvSettings, cancel context.CancelFunc)
-		checkError  func(t *testing.T, err error)
-		checkResult func(t *testing.T, plugins []*TestDoubleBuildProvider)
+		name            string
+		plugins         []*TestDoubleBuildProvider
+		setup           func(settings *cli.EnvSettings, cancel context.CancelFunc)
+		withVersionData bool
+		checkError      func(t *testing.T, err error)
+		checkResult     func(t *testing.T, plugins []*TestDoubleBuildProvider)
 	}{
 		{
 			name: "canceled context",
@@ -98,6 +99,7 @@ func TestBuildStep(t *testing.T) {
 				require.NotNil(t, plugins[0].BuildParams, "build must receive its parameters")
 				assert.Equal(t, "dist/", plugins[0].BuildParams.DistDir, "the dist dir from the pipeline context must be forwarded to the plugin")
 				assert.Equal(t, 0, plugins[0].BuildParams.Parallelism, "an unset parallelism must arrive as zero")
+				assert.Empty(t, plugins[0].BuildParams.Template.Version, "an undetected version must arrive as empty")
 			},
 		},
 		{
@@ -113,6 +115,20 @@ func TestBuildStep(t *testing.T) {
 			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider) {
 				require.NotNil(t, plugins[0].BuildParams, "build must receive its parameters")
 				assert.Equal(t, 4, plugins[0].BuildParams.Parallelism, "the parallelism from the pipeline context must be forwarded to the plugin")
+			},
+		},
+		{
+			name: "version data is forwarded from the pipeline context",
+			plugins: []*TestDoubleBuildProvider{
+				{IsBuildProviderFn: func() bool { return true }, BuildFn: func(_ context.Context, _ *protocol.BuildParams) (*protocol.BuildResult, error) {
+					return &protocol.BuildResult{Artifacts: []protocol.Artifact{{Name: "artifact"}}}, nil
+				}},
+			},
+			withVersionData: true,
+			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider) {
+				require.NotNil(t, plugins[0].BuildParams, "build must receive its parameters")
+				assert.Equal(t, "v1.2.3", plugins[0].BuildParams.Template.Version, "the version data from the pipeline context must be forwarded to the plugin")
+				assert.Equal(t, "abc123", plugins[0].BuildParams.Template.FullCommit, "the commit from the pipeline context must be forwarded to the plugin")
 			},
 		},
 		{
@@ -149,6 +165,14 @@ func TestBuildStep(t *testing.T) {
 			pipelineContext := step.NewPipelineContext()
 			pipelineContext.DistDir = "dist/"
 			pipelineContext.Parallelism = settings.Parallelism
+			if tt.withVersionData {
+				pipelineContext.Version = &protocol.VersionData{
+					CurrentVersion: "v1.2.3",
+					Commit:         "abc123",
+				}
+				pipelineContext.TemplateModel.Version = "v1.2.3"
+				pipelineContext.TemplateModel.FullCommit = "abc123"
+			}
 			var plugins []any
 			for _, p := range tt.plugins {
 				plugins = append(plugins, p)

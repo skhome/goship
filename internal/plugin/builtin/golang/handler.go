@@ -89,6 +89,9 @@ func (p *Plugin) Exit(_ context.Context) {
 
 // Build handles the `build/build` message for the plugin.
 func (p *Plugin) Build(ctx context.Context, params *protocol.BuildParams) (*protocol.BuildResult, error) {
+	if err := p.config.RenderTemplates(params.Template); err != nil {
+		return nil, protocol.NewResponseError(jsonrpc2.CodeInvalidParams, "invalid template in plugin configuration", err.Error())
+	}
 	pool := NewJobExecutorPool(params.Parallelism, p.run, p.handler)
 	var artifacts []protocol.Artifact
 	for i := range p.config.Builds {

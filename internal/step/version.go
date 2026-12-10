@@ -4,7 +4,10 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+
+	"github.com/Masterminds/semver/v3"
 
 	"github.com/skhome/goship/api/plugin/protocol"
 	"github.com/skhome/goship/internal/cli"
@@ -58,7 +61,7 @@ func (s *DetectVersionStep) Execute(ctx context.Context) error {
 
 	s.log.InfoContext(ctx, "detecting current and previous version")
 
-	version := &Version{
+	version := &protocol.VersionData{
 		CurrentVersion:  s.settings.CurrentVersion,
 		PreviousVersion: s.settings.PreviousVersion,
 	}
@@ -83,9 +86,9 @@ func (s *DetectVersionStep) Execute(ctx context.Context) error {
 		version.Branch = result.Branch
 		version.Tag = result.Tag
 		version.Dirty = result.Dirty
-		version.Committer = convertIdentity(result.Committer)
-		version.Author = convertIdentity(result.Author)
-		version.Tagger = convertIdentity(result.Tagger)
+		version.Committer = result.Committer
+		version.Author = result.Author
+		version.Tagger = result.Tagger
 
 		s.log.InfoContext(ctx, "version detetected", versionLogFields(p, version)...)
 
@@ -99,21 +102,74 @@ func (s *DetectVersionStep) Execute(ctx context.Context) error {
 		s.log.WarnContext(ctx, "ignoring not having a version because this is snapshot")
 	}
 
+	s.fillTemplateModel(version)
+
 	return nil
 }
 
-func convertIdentity(id *protocol.Identity) *Identity {
-	if id == nil {
-		return nil
+// fillTemplateModel adds the detected version data to the template model of
+// the pipeline context. Each field is only written when the detected data
+// actually carries a value, so run-wide fields seeded by the pipeline are kept.
+func (s *DetectVersionStep) fillTemplateModel(version *protocol.VersionData) {
+	model := &s.context.TemplateModel
+
+	model.Version = cmp.Or(model.Version, version.CurrentVersion)
+	model.PreviousTag = cmp.Or(model.PreviousTag, version.PreviousVersion)
+	model.Branch = cmp.Or(model.Branch, version.Branch)
+	model.Tag = cmp.Or(model.Tag, version.Tag)
+	model.FullCommit = cmp.Or(model.FullCommit, version.Commit)
+	model.ShortCommit = cmp.Or(model.ShortCommit, shortCommit(version.Commit))
+	if version.Committer != nil {
+		model.Committer = protocolIdentity(version.Committer)
 	}
-	return &Identity{
+	if version.Author != nil {
+		model.Author = protocolIdentity(version.Author)
+	}
+	if version.Tagger != nil {
+		model.Tagger = protocolIdentity(version.Tagger)
+	}
+
+	if version.Dirty {
+		model.WorktreeState = "dirty"
+		model.IsWorktreeDirty = true
+	} else {
+		model.WorktreeState = "clean"
+		model.IsWorktreeClean = true
+	}
+	if version.CurrentVersion != "" {
+		model.IsRelease = true
+		if parsed, err := semver.NewVersion(version.CurrentVersion); err == nil {
+			model.Major = int(parsed.Major())
+			model.Minor = int(parsed.Minor())
+			model.Patch = int(parsed.Patch())
+			model.Prerelease = parsed.Prerelease()
+			model.RawVersion = fmt.Sprintf("%d.%d.%d", parsed.Major(), parsed.Minor(), parsed.Patch())
+		}
+	}
+}
+
+// shortCommit abbreviates a full commit identifier to seven characters.
+// It returns the value unchanged when it is shorter than that.
+func shortCommit(commit string) string {
+	if len(commit) <= 7 {
+		return commit
+	}
+	return commit[:7]
+}
+
+// protocolIdentity converts an optional identity into its template form.
+func protocolIdentity(id *protocol.Identity) protocol.Identity {
+	if id == nil {
+		return protocol.Identity{}
+	}
+	return protocol.Identity{
 		Name:  id.Name,
 		Email: id.Email,
 		When:  id.When,
 	}
 }
 
-func versionLogFields(p VersionProvider, version *Version) []any {
+func versionLogFields(p VersionProvider, version *protocol.VersionData) []any {
 	var fields []any
 	fields = append(fields, slog.String("plugin", p.Name()))
 	if version.CurrentVersion != "" {

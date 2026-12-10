@@ -19,6 +19,10 @@ type BuildParams struct {
 	// Parallelism is the maximum number of parallel workers a plugin may use.
 	// Zero means unspecified: plugins should fall back to their own default.
 	Parallelism int `json:"parallelism,omitempty"`
+	// Template is the data set made available to template strings in the
+	// plugin configuration (see [TemplateModel]). The host fills it as
+	// pipeline data becomes available and sends it to plugins with their params.
+	Template TemplateModel `json:"template"`
 }
 
 // ArtifactType categorizes a build artifact independent of the toolchain

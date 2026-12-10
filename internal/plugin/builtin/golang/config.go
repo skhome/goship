@@ -348,21 +348,26 @@ func (b *Build) generateBuildTargets() {
 // BuildDetails contains additional build details that are shared across all targets.
 type BuildDetails struct {
 	// Ldflags contain linker flags.
+	// Templates: allowed
 	Ldflags []string `json:"ldflags,omitempty"`
 	// Gcflags contain compiler flags.
+	// Templates: allowed
 	Gcflags []string `json:"gcflags,omitempty"`
 	// Tags contain build tags.
+	// Templates: allowed
 	Tags []string `json:"tags,omitempty"`
 	// Flags contain additional flags for the compiler.
+	// Templates: allowed
 	Flags []string `json:"flags,omitempty"`
 	// Env contain environment variables in `KEY=VALUE` form.
+	// Templates: allowed
 	Env []string `json:"env,omitempty"`
 }
 
 // ResolveDefaults fills in the build details defaults for unset properties.
 func (b *BuildDetails) ResolveDefaults() {
 	if len(b.Ldflags) == 0 {
-		b.Ldflags = []string{"-s -w -X main.builtBy=goship"}
+		b.Ldflags = []string{"-s -w -X main.version={{.Version}} -X main.commit={{.FullCommit}} -X main.date={{.Now}} -X main.builtBy=goship"}
 	}
 }
 

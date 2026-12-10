@@ -22,3 +22,5 @@ plugins:
         ldflags:
           - -s
           - -w
+          # template strings are rendered against the shared template model:
+          # - -X main.version={{ .Version }} -X main.commit={{ .ShortCommit }}

@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"sync"
@@ -209,7 +210,20 @@ func TestCreateBuildJobs(t *testing.T) {
 				require.Len(t, jobs, 1)
 				assert.Equal(
 					t,
-					[]string{"go", "build", "-race", "-v", "-o", "/dist/linux-amd64/app", "-tags", "tag1,tag2", "-gcflags", "-N", "-ldflags", "-s -w -X main.builtBy=goship"},
+					[]string{
+						"go",
+						"build",
+						"-race",
+						"-v",
+						"-o",
+						"/dist/linux-amd64/app",
+						"-tags",
+						"tag1,tag2",
+						"-gcflags",
+						"-N",
+						"-ldflags",
+						"-s -w -X main.version={{.Version}} -X main.commit={{.FullCommit}} -X main.date={{.Now}} -X main.builtBy=goship",
+					},
 					jobs[0].Cmd.Args,
 				)
 				assert.Equal(t, protocol.Artifact{
@@ -382,4 +396,67 @@ func TestBuildCapsWorkersAtParallelism(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result, jobsPerBuild)
 	assert.LessOrEqual(t, peak, parallelism, "the pool must cap concurrency at the passed parallelism")
+}
+
+func TestBuild_RendersTemplatesFromTemplateModel(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		ldflags     string
+		model       protocol.TemplateModel
+		checkResult func(t *testing.T, err error, plugin *Plugin)
+	}{
+		{
+			name:    "templated ldflags are rendered before jobs are built",
+			ldflags: "-X main.version={{ .Version }}",
+			model:   protocol.TemplateModel{Version: "v9.9.9"},
+			checkResult: func(t *testing.T, err error, plugin *Plugin) {
+				require.NoError(t, err)
+				assert.Equal(t, "-X main.version=v9.9.9", plugin.config.Builds[0].Ldflags[0])
+			},
+		},
+		{
+			name:    "invalid template fails the build request",
+			ldflags: "-X main.version={{ broken",
+			model:   protocol.TemplateModel{Version: "v9.9.9"},
+			checkResult: func(t *testing.T, err error, _ *Plugin) {
+				require.Error(t, err)
+				var respErr protocol.ResponseError
+				require.ErrorAs(t, err, &respErr)
+				assert.Contains(t, fmt.Sprint(respErr.Data), "ldflags[0]")
+			},
+		},
+		{
+			name:    "zero-value model leaves templates rendering empty",
+			ldflags: "-X main.version={{ .Version }}",
+			model:   protocol.TemplateModel{},
+			checkResult: func(t *testing.T, err error, plugin *Plugin) {
+				require.NoError(t, err)
+				assert.Equal(t, "-X main.version=", plugin.config.Builds[0].Ldflags[0])
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			fs := afero.NewMemMapFs()
+			plugin := &Plugin{
+				fs: fs,
+				config: &Config{Builds: []Build{{
+					Ldflags: []string{tt.ldflags},
+				}}},
+				run: func(_ *exec.Cmd) error { return nil },
+			}
+			params := &protocol.BuildParams{DistDir: "/dist", Template: tt.model}
+
+			result, err := plugin.Build(t.Context(), params)
+
+			tt.checkResult(t, err, plugin)
+			if err != nil {
+				assert.Nil(t, result, "no result must be returned when rendering fails")
+			}
+		})
+	}
 }

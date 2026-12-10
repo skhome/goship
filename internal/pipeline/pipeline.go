@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
+	"github.com/skhome/goship/api/plugin/protocol"
 	"github.com/skhome/goship/internal/cli"
 	"github.com/skhome/goship/internal/plugin"
 	"github.com/skhome/goship/internal/step"
@@ -38,6 +40,11 @@ func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.Pr
 	pipeline.settings = settings
 	pipeline.ctx = step.NewPipelineContext()
 	pipeline.ctx.Parallelism = settings.Parallelism
+	pipeline.ctx.TemplateModel = protocol.TemplateModel{
+		ProjectName: settings.Config.Project,
+		IsSnapshot:  settings.Snapshot,
+		Now:         time.Now().UTC().Format(time.RFC3339),
+	}
 
 	logger := settings.Logger()
 	var plugins []any

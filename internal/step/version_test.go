@@ -92,6 +92,65 @@ func TestDetectVersionStep(t *testing.T) {
 				require.NotNil(t, context.Version)
 				assert.Equal(t, "v1.1.0", context.Version.CurrentVersion)
 				assert.Equal(t, "v1.0.0", context.Version.PreviousVersion)
+				assert.Equal(t, "v1.1.0", context.TemplateModel.Version)
+				assert.Equal(t, "v1.0.0", context.TemplateModel.PreviousTag)
+				assert.Equal(t, 1, context.TemplateModel.Major)
+				assert.Equal(t, 1, context.TemplateModel.Minor)
+				assert.Equal(t, 0, context.TemplateModel.Patch)
+				assert.Equal(t, "1.1.0", context.TemplateModel.RawVersion)
+				assert.True(t, context.TemplateModel.IsRelease)
+			},
+		},
+		{
+			name: "non-semver version leaves the semver fields empty",
+			setup: func(settings *cli.EnvSettings, _ context.CancelFunc) {
+				settings.CurrentVersion = "nightly"
+			},
+			checkResult: func(t *testing.T, _ []*TestDoubleVersionProvider, context *step.PipelineContext) {
+				assert.Equal(t, "nightly", context.TemplateModel.Version)
+				assert.Zero(t, context.TemplateModel.Major)
+				assert.Empty(t, context.TemplateModel.RawVersion)
+				assert.True(t, context.TemplateModel.IsRelease)
+			},
+		},
+		{
+			name: "git data is added to the template model",
+			setup: func(settings *cli.EnvSettings, _ context.CancelFunc) {
+				settings.CurrentVersion = "v2.1.0"
+			},
+			plugins: []*TestDoubleVersionProvider{
+				{
+					IsVersionProviderFn: func() bool { return true },
+					VersionFn: func(_ context.Context) (*protocol.VersionResult, error) {
+						return &protocol.VersionResult{
+							// nolint:modernize // govet composites requires keyed embedded fields
+							VersionData: protocol.VersionData{
+								CurrentVersion:  "v2.1.0",
+								PreviousVersion: "v2.0.0",
+								Branch:          "main",
+								Tag:             "v2.1.0",
+								Commit:          "a563c5b78d9e0f1a2b3c4d5e6f708192a3b4c5d6",
+								Committer:       &protocol.Identity{Name: "Committer", Email: "committer@example.com", When: "2026-12-08T19:00:00Z"},
+								Dirty:           true,
+							},
+						}, nil
+					},
+				},
+			},
+			checkResult: func(t *testing.T, _ []*TestDoubleVersionProvider, context *step.PipelineContext) {
+				model := context.TemplateModel
+				assert.Equal(t, "main", model.Branch)
+				assert.Equal(t, "v2.1.0", model.Tag)
+				assert.Equal(t, "a563c5b78d9e0f1a2b3c4d5e6f708192a3b4c5d6", model.FullCommit)
+				assert.Equal(t, "a563c5b", model.ShortCommit)
+				assert.Equal(t, "Committer", model.Committer.Name)
+				assert.Equal(t, "dirty", model.WorktreeState)
+				assert.True(t, model.IsWorktreeDirty)
+				assert.False(t, model.IsWorktreeClean)
+				assert.Equal(t, 2, model.Major)
+				assert.Equal(t, 1, model.Minor)
+				assert.Equal(t, 0, model.Patch)
+				assert.Equal(t, "2.1.0", model.RawVersion)
 			},
 		},
 		{
