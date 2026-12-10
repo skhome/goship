@@ -1,9 +1,11 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"time"
 
 	"github.com/skhome/goship/api/plugin/protocol"
@@ -39,9 +41,10 @@ func New(ctx context.Context, settings *cli.EnvSettings, stepProviders []step.Pr
 	pipeline := new(Pipeline)
 	pipeline.settings = settings
 	pipeline.ctx = step.NewPipelineContext()
+	pipeline.ctx.ProjectName = cmp.Or(settings.Config.Project, filepath.Base(settings.Workspace))
 	pipeline.ctx.Parallelism = settings.Parallelism
 	pipeline.ctx.TemplateModel = protocol.TemplateModel{
-		ProjectName: settings.Config.Project,
+		ProjectName: pipeline.ctx.ProjectName,
 		IsSnapshot:  settings.Snapshot,
 		Now:         time.Now().UTC().Format(time.RFC3339),
 	}

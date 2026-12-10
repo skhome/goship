@@ -1,7 +1,6 @@
 package step
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -63,18 +62,16 @@ func (s *BuildStep) Execute(ctx context.Context) error {
 		}
 
 		s.log.InfoContext(ctx, "building artifacts", slog.String("plugin", p.Name()))
-		template := s.context.TemplateModel
-		template.ProjectName = cmp.Or(template.ProjectName, s.project)
-		template.Dist = s.context.DistDir
 		result, err := p.Build(ctx, &protocol.BuildParams{
 			DistDir:     s.context.DistDir,
 			Parallelism: s.context.Parallelism,
-			Template:    template,
+			Template:    s.context.TemplateModel,
 		})
 		if err != nil {
 			return fmt.Errorf("build failed for plugin %q: %w", p.Name(), err)
 		}
 		totalArtifacts += len(result.Artifacts)
+		s.context.Artifacts = append(s.context.Artifacts, result.Artifacts...)
 		s.log.InfoContext(ctx, "build finished", slog.String("plugin", p.Name()), slog.Int("artifacts", len(result.Artifacts)))
 	}
 	if len(s.providers) == 0 {

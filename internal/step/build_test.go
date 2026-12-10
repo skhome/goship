@@ -60,7 +60,7 @@ func TestBuildStep(t *testing.T) {
 		setup           func(settings *cli.EnvSettings, cancel context.CancelFunc)
 		withVersionData bool
 		checkError      func(t *testing.T, err error)
-		checkResult     func(t *testing.T, plugins []*TestDoubleBuildProvider)
+		checkResult     func(t *testing.T, plugins []*TestDoubleBuildProvider, pipelineContext *step.PipelineContext)
 	}{
 		{
 			name: "canceled context",
@@ -73,14 +73,18 @@ func TestBuildStep(t *testing.T) {
 		},
 		{
 			name: "no build providers",
+			checkResult: func(t *testing.T, _ []*TestDoubleBuildProvider, pipelineContext *step.PipelineContext) {
+				assert.Empty(t, pipelineContext.Artifacts, "no build providers must not register artifacts")
+			},
 		},
 		{
 			name: "plugin does not provide the build capability",
 			plugins: []*TestDoubleBuildProvider{
 				{IsBuildProviderFn: func() bool { return false }},
 			},
-			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider) {
+			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider, pipelineContext *step.PipelineContext) {
 				require.True(t, plugins[0].IsBuildProviderCall, "capability of the non-building plugin must be checked")
+				assert.Empty(t, pipelineContext.Artifacts, "a non-building plugin must not register artifacts")
 			},
 		},
 		{
@@ -91,7 +95,7 @@ func TestBuildStep(t *testing.T) {
 				}},
 				{IsBuildProviderFn: func() bool { return false }},
 			},
-			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider) {
+			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider, pipelineContext *step.PipelineContext) {
 				require.True(t, plugins[0].IsBuildProviderCall, "capability of the building plugin must be checked")
 				require.True(t, plugins[1].IsBuildProviderCall, "capability of the non-building plugin must be checked")
 				require.True(t, plugins[0].BuildCall, "build must be called on the building plugin")
@@ -100,6 +104,7 @@ func TestBuildStep(t *testing.T) {
 				assert.Equal(t, "dist/", plugins[0].BuildParams.DistDir, "the dist dir from the pipeline context must be forwarded to the plugin")
 				assert.Equal(t, 0, plugins[0].BuildParams.Parallelism, "an unset parallelism must arrive as zero")
 				assert.Empty(t, plugins[0].BuildParams.Template.Version, "an undetected version must arrive as empty")
+				assert.Equal(t, []protocol.Artifact{{Name: "artifact"}}, pipelineContext.Artifacts, "build artifacts must be registered in the pipeline context")
 			},
 		},
 		{
@@ -112,9 +117,10 @@ func TestBuildStep(t *testing.T) {
 			setup: func(settings *cli.EnvSettings, _ context.CancelFunc) {
 				settings.Parallelism = 4
 			},
-			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider) {
+			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider, pipelineContext *step.PipelineContext) {
 				require.NotNil(t, plugins[0].BuildParams, "build must receive its parameters")
 				assert.Equal(t, 4, plugins[0].BuildParams.Parallelism, "the parallelism from the pipeline context must be forwarded to the plugin")
+				assert.Equal(t, []protocol.Artifact{{Name: "artifact"}}, pipelineContext.Artifacts, "build artifacts must be registered in the pipeline context")
 			},
 		},
 		{
@@ -125,10 +131,11 @@ func TestBuildStep(t *testing.T) {
 				}},
 			},
 			withVersionData: true,
-			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider) {
+			checkResult: func(t *testing.T, plugins []*TestDoubleBuildProvider, pipelineContext *step.PipelineContext) {
 				require.NotNil(t, plugins[0].BuildParams, "build must receive its parameters")
 				assert.Equal(t, "v1.2.3", plugins[0].BuildParams.Template.Version, "the version data from the pipeline context must be forwarded to the plugin")
 				assert.Equal(t, "abc123", plugins[0].BuildParams.Template.FullCommit, "the commit from the pipeline context must be forwarded to the plugin")
+				assert.Equal(t, []protocol.Artifact{{Name: "artifact"}}, pipelineContext.Artifacts, "build artifacts must be registered in the pipeline context")
 			},
 		},
 		{
@@ -191,7 +198,7 @@ func TestBuildStep(t *testing.T) {
 
 			// check result
 			if tt.checkResult != nil {
-				tt.checkResult(t, tt.plugins)
+				tt.checkResult(t, tt.plugins, pipelineContext)
 			}
 		})
 	}
