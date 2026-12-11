@@ -1,7 +1,5 @@
 # GoShip
 
-[![CI](https://github.com/skhome/goship/actions/workflows/ci.yml/badge.svg)](https://github.com/skhome/goship/actions)
-[![Go Report Card](https://goreportcard.com/badge/github.com/skhome/goship)](https://goreportcard.com/report/github.com/skhome/goship)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 GoShip is a build and release automation tool with deep plugin support.
