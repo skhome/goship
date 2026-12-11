@@ -43,7 +43,13 @@ tasks:
     desc: run all linters
     cmds:
       - task: lint:editorconfig
+      - task: lint:github-actions
       - task: lint:golangci-lint
+
+  lint:github-actions:
+    desc: run actionlint on GitHub Actions workflow files
+    cmds:
+      - go tool actionlint
 
   lint:golangci-lint:
     desc: run golangci-lint

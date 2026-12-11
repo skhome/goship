@@ -33,6 +33,15 @@ repos:
       - id: yamllint
         name: run yamllint
         args: [--strict]
+  # check github actions workflow files
+  - repo: local
+    hooks:
+      - id: actionlint
+        name: run actionlint
+        entry: task lint:github-actions
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+        pass_filenames: false
   # check go files
   - repo: local
     hooks:
@@ -58,6 +67,6 @@ repos:
         name: "check commit message"
         stages: [commit-msg]
         args:
-          - --types=feat,fix,docs,build,chore,refactor,test,perf
+          - --types=feat,fix,docs,build,chore,refactor,test,perf,ci
           - --subject-min-length=10
           - --allow-breaking
